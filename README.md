@@ -3,60 +3,73 @@ Esta arquitetura foi desenhada priorizando robustez para transações financeira
 ### 1. Diagrama de Alto Nível (C4 Container Level)
 
 ```mermaid
-graph TD
-    %% Definição dos Clientes
-    ClientApp[Mobile App Flutter]
-    WebApp[Web App React/Next.js]
+graph LR
+    %% Definição dos Clientes no Topo
+    subgraph Clients ["Client Layer"]
+        direction LR
+        MobileApp[Mobile App Flutter]
+        WebApp[Web App React/Next.js]
+    end
 
-    %% Camada de Borda
-    subgraph "Edge Layer"
+    %% Camada de Borda Abaixo dos Clientes
+    subgraph Edge ["Edge Layer"]
         LB[Load Balancer / API Gateway]
     end
 
-    %% Backend Principal
-    subgraph "Backend Services (AWS/DO)"
+    %% Backend Services no Centro
+    subgraph Backend ["Backend Services (AWS/DO)"]
+        direction TB
         API[Core API Service<br>Java Spring Boot 3]
         WORKER[Async Worker<br>Java Spring Boot]
     end
 
-    %% Camada de Dados
-    subgraph "Data Layer"
-        DB[(PostgreSQL Primary + Read Replica)]
-        CACHE[(Redis Cache/Session/Queues)]
-        STORAGE[Object Storage S3/Spaces]
+    %% Data Layer na Base
+    subgraph Data ["Data Layer"]
+        direction LR
+        Redis[(Redis<br>Cache/Session/Queues)]
+        DB[(PostgreSQL<br>Primary + Read Replica)]
+        S3[Object Storage<br>S3/Spaces]
     end
 
-    %% Serviços Externos
-    subgraph "External Services"
-        PAY[Payment Gateway<br>Stripe/Pagar.me]
-        VID[Video PaaS<br>LiveKit/Daily.co]
-        NOTIF[Push/Email FCM/SendGrid]
+    %% Serviços Externos nas Laterais
+    subgraph External ["External Services"]
+        direction TB
+        Payment[Payment Gateway<br>Stripe/Pagar.me]
+        Video[Video PaaS<br>LiveKit/Daily.co]
+        PushApp[Push/Email<br>FCM/SendGrid]
     end
 
-    %% Conexões do Cliente para a Borda
-    ClientApp -->|HTTPS/WSS| LB
+    %% --- FLUXO PRINCIPAL (Top-Down) ---
+    MobileApp -->|HTTPS/WSS| LB
     WebApp -->|HTTPS/WSS| LB
-
-    %% Conexões da Borda para o Backend
     LB --> API
 
-    %% Conexões Internas do Backend
+    %% --- FLUXO DO BACKEND PARA DADOS ---
     API -->|Read/Write| DB
-    API -->|Hot Data/Session| CACHE
-    API -->|Publish Events| CACHE
-    CACHE -->|Consume Jobs| WORKER
+    API -->|Hot Data/Session| Redis
+    API -->|Publish Events| Redis
+    API -->|Store Files| S3
 
-    %% Conexões do Worker
-    WORKER --> NOTIF
-    WORKER -->|Async Data| DB
+    %% --- FLUXO ASSÍNCRONO (Worker) ---
+    Redis -->|Consume Jobs| WORKER
+    WORKER -->|Update Status| DB
 
-    %% Conexões com Serviços Externos
-    API -->|Generate Token/Room| VID
-    ClientApp -.->|WebRTC Media Stream| VID
-    WebApp -.->|WebRTC Media Stream| VID
-    API -->|Create Transaction| PAY
-    PAY -.->|Webhook Confirmation| API
+    %% --- CONEXÕES COM SERVIÇOS EXTERNOS (Laterais) ---
+    %% Fluxo de Pagamento
+    API -->|Create Transaction| Payment
+    Payment -.->|Webhook Confirmation| API
 
+    %% Fluxo de Vídeo
+    API -->|Generate Token/Room| Video
+    MobileApp -.->|WebRTC Media Stream| Video
+    WebApp -.->|WebRTC Media Stream| Video
+
+    %% Fluxo de Notificação
+    WORKER -->|Send Notif| PushApp
+
+    %% Ajustes de Layout (Links Invisíveis para forçar posicionamento)
+    External ~~~ Backend
+    Data ~~~ External
 ```
 
 ### 2. Justificativa do Stack Tecnológico
