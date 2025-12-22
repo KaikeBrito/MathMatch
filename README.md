@@ -4,42 +4,58 @@ Esta arquitetura foi desenhada priorizando robustez para transações financeira
 
 ```mermaid
 graph TD
-    subgraph "Client Layer"
-        MA[Mobile App (Flutter)]
-        WA[Web App (React/Next.js)]
-    end
+    %% Definição dos Clientes
+    ClientApp[Mobile App Flutter]
+    WebApp[Web App React/Next.js]
 
+    %% Camada de Borda
     subgraph "Edge Layer"
         LB[Load Balancer / API Gateway]
     end
 
-    subgraph "Backend Layer (AWS/DO)"
-        API[Core API Service<br/>Java Spring Boot 3]
-        WORKER[Async Worker<br/>Java Spring Boot]
+    %% Backend Principal
+    subgraph "Backend Services (AWS/DO)"
+        API[Core API Service<br>Java Spring Boot 3]
+        WORKER[Async Worker<br>Java Spring Boot]
     end
 
+    %% Camada de Dados
     subgraph "Data Layer"
-        DB[(PostgreSQL<br/>Primary + Read Replica)]
-        CACHE[(Redis<br/>Cache/Session/Queues)]
-        STORAGE[Object Storage<br/>S3/Spaces]
+        DB[(PostgreSQL Primary + Read Replica)]
+        CACHE[(Redis Cache/Session/Queues)]
+        STORAGE[Object Storage S3/Spaces]
     end
 
+    %% Serviços Externos
     subgraph "External Services"
-        PAY[Payment Gateway<br/>Stripe/Pagar.me]
-        VID[Video PaaS<br/>LiveKit/Daily.co]
-        NOTIF[Push/Email<br/>FCM/SendGrid]
+        PAY[Payment Gateway<br>Stripe/Pagar.me]
+        VID[Video PaaS<br>LiveKit/Daily.co]
+        NOTIF[Push/Email FCM/SendGrid]
     end
 
-    MA & WA -->|HTTPS/WSS| LB
+    %% Conexões do Cliente para a Borda
+    ClientApp -->|HTTPS/WSS| LB
+    WebApp -->|HTTPS/WSS| LB
+
+    %% Conexões da Borda para o Backend
     LB --> API
+
+    %% Conexões Internas do Backend
     API -->|Read/Write| DB
-    API -->|Hot Data| CACHE
-    API -->|Events| CACHE
+    API -->|Hot Data/Session| CACHE
+    API -->|Publish Events| CACHE
     CACHE -->|Consume Jobs| WORKER
+
+    %% Conexões do Worker
     WORKER --> NOTIF
-    API -->|Generate Token| VID
-    MA & WA -->|WebRTC Media| VID
-    API -->|Webhook/API| PAY
+    WORKER -->|Async Data| DB
+
+    %% Conexões com Serviços Externos
+    API -->|Generate Token/Room| VID
+    ClientApp -.->|WebRTC Media Stream| VID
+    WebApp -.->|WebRTC Media Stream| VID
+    API -->|Create Transaction| PAY
+    PAY -.->|Webhook Confirmation| API
 
 ```
 
