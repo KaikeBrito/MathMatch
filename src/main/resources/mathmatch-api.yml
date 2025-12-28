@@ -1,0 +1,422 @@
+openapi: 3.0.3
+info:
+  title: MathMatch API
+  description: API para marketplace de aulas particulares de matemática.
+  version: 1.0.0
+  contact:
+    name: Equipe de Engenharia
+    email: kaikebrito03@gmail.com
+servers:
+  - url: https://api.mathmatch.com/v1
+    description: Servidor de Produção
+  - url: http://localhost:8080/v1
+    description: Desenvolvimento Local
+
+# Definição de Segurança Global (JWT)
+security:
+  - BearerAuth: []
+
+paths:
+  # --- AUTENTICAÇÃO ---
+  /auth/signup:
+    post:
+      summary: Cadastrar novo usuário (Aluno ou Professor)
+      security: [] # Endpoint público
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: Usuário criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Dados inválidos (ex email já existe)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      summary: Autenticar usuário e obter token
+      security: [] # Endpoint público
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login realizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Credenciais inválidas
+
+  # --- PROFESSORES ---
+  /teachers:
+    get:
+      summary: Listar professores com filtros
+      tags: [Teachers]
+      parameters:
+        - name: subject
+          in: query
+          description: Disciplina (ex Calculo, Algebra)
+          schema:
+            type: string
+        - name: max_price
+          in: query
+          description: Preço máximo por hora (em centavos)
+          schema:
+            type: integer
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Lista de professores
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TeacherProfile'
+                  total_pages:
+                    type: integer
+
+  /teachers/{id}/availability:
+    get:
+      summary: Obter horários disponíveis de um professor
+      tags: [Teachers]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: start_date
+          in: query
+          description: Início do intervalo (ISO Date)
+          schema:
+            type: string
+            format: date
+            example: "2023-10-25"
+      responses:
+        '200':
+          description: Lista de slots disponíveis
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AvailabilitySlot'
+
+  # --- AGENDAMENTOS (BOOKINGS) ---
+  /bookings:
+    post:
+      summary: Criar uma reserva de aula
+      tags: [Bookings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingRequest'
+      responses:
+        '201':
+          description: Reserva criada (Aguardando Pagamento)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingResponse'
+    get:
+      summary: Listar agendamentos do usuário logado
+      tags: [Bookings]
+      responses:
+        '200':
+          description: Histórico de aulas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookingResponse'
+
+  # --- SESSÃO DE VÍDEO ---
+  /sessions/start:
+    post:
+      summary: Iniciar sessão de vídeo e obter token da sala
+      description: Só funciona 10 min antes da aula e se estiver PAGA.
+      tags: [Sessions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                booking_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Token de acesso ao vídeo (WebRTC/LiveKit)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoSessionToken'
+        '403':
+          description: Muito cedo para entrar ou pagamento pendente
+
+  # --- CHAT ---
+  /chats/messages:
+    get:
+      summary: Obter mensagens de uma conversa
+      tags: [Chat]
+      parameters:
+        - name: booking_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Histórico do chat
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChatMessage'
+    post:
+      summary: Enviar mensagem
+      tags: [Chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageRequest'
+      responses:
+        '201':
+          description: Mensagem enviada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessage'
+
+  # --- WEBHOOKS (Pagamento) ---
+  /payments/webhook:
+    post:
+      summary: Receber atualização de status do Gateway (Stripe/Pagar.me)
+      security: [] # Validado via assinatura no header
+      tags: [Webhooks]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object # Payload livre dependendo do provider
+      responses:
+        '200':
+          description: Evento recebido com sucesso
+
+# --- DEFINIÇÃO DE OBJETOS (SCHEMAS) ---
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    # Auth & User
+    SignupRequest:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+          example: "Ana Souza"
+        email:
+          type: string
+          format: email
+          example: "ana@email.com"
+        password:
+          type: string
+          format: password
+          minLength: 8
+        role:
+          type: string
+          enum: [STUDENT, TUTOR]
+    
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT Access Token
+        user_id:
+          type: string
+          format: uuid
+        role:
+          type: string
+
+    # Teachers
+    TeacherProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        bio:
+          type: string
+        subjects:
+          type: array
+          items:
+            type: string
+          example: ["Cálculo I", "Álgebra Linear"]
+        hourly_rate_cents:
+          type: integer
+          description: Preço em centavos (R$ 50,00 = 5000)
+          example: 5000
+        rating_average:
+          type: number
+          format: float
+          example: 4.8
+        review_count:
+          type: integer
+          example: 12
+
+    AvailabilitySlot:
+      type: object
+      properties:
+        slot_id:
+          type: string
+          format: uuid
+        start_time:
+          type: string
+          format: date-time
+          example: "2023-10-25T14:00:00Z"
+        end_time:
+          type: string
+          format: date-time
+          example: "2023-10-25T15:00:00Z"
+        is_booked:
+          type: boolean
+
+    # Bookings
+    BookingRequest:
+      type: object
+      required: [tutor_id, slot_id, payment_method]
+      properties:
+        tutor_id:
+          type: string
+          format: uuid
+        slot_id:
+          type: string
+          format: uuid
+        payment_method:
+          type: string
+          enum: [CREDIT_CARD, PIX]
+
+    BookingResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tutor_name:
+          type: string
+        start_time:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [PENDING_PAYMENT, CONFIRMED, COMPLETED, CANCELED]
+        price_cents:
+          type: integer
+        payment_url:
+          type: string
+          nullable: true
+          description: URL para pagamento (se Pix ou checkout externo)
+
+    # Video
+    VideoSessionToken:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Token JWT para conectar no LiveKit/Twilio
+        room_name:
+          type: string
+        ws_url:
+          type: string
+          description: URL do servidor WebSocket de vídeo
+
+    # Chat
+    ChatMessageRequest:
+      type: object
+      required: [booking_id, content]
+      properties:
+        booking_id:
+          type: string
+          format: uuid
+        content:
+          type: string
+          example: "Olá professor, poderia focar em integrais hoje?"
+
+    ChatMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sender_id:
+          type: string
+          format: uuid
+        content:
+          type: string
+        sent_at:
+          type: string
+          format: date-time
+
+    # Errors
+    Error:
+      type: object
+      properties:
+        code:
+          type: integer
+          example: 400
+        message:
+          type: string
+          example: "O email já está em uso."
