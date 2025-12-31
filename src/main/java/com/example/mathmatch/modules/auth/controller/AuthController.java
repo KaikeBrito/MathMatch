@@ -1,5 +1,45 @@
 package com.example.mathmatch.modules.auth.controller;
 
+import com.example.mathmatch.modules.auth.dto.AuthResponse;
+import com.example.mathmatch.modules.auth.dto.LoginRequest;
+import com.example.mathmatch.modules.auth.dto.SignupRequest;
+import com.example.mathmatch.modules.auth.service.AuthService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Collections;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
 public class AuthController {
 
+    private final AuthService service;
+
+    @PostMapping("/signup")
+    public ResponseEntity<AuthResponse> signup(@RequestBody @Valid SignupRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.signup(request));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request) {
+        return ResponseEntity.ok(service.login(request));
+    }
+
+    @GetMapping("/confirm")
+    public ResponseEntity<String> confirm(@RequestParam("token") String token) {
+        return ResponseEntity.ok(service.confirmToken(token));
+    }
+    
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody Map<String, String> payload) {
+        String email = payload.get("email");
+        service.forgotPassword(email);
+        
+        return ResponseEntity.ok(Collections.singletonMap("message", "Se o email existir, um link de recuperação foi enviado."));
+    }
 }

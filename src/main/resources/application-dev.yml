@@ -25,4 +25,4 @@ application:
   security:
     jwt:
       secret-key: ${APPLICATION_SECURITY_JWT_SECRET_KEY}
-      expiration-seconds: ${APPLICATION_SECURITY_JWT_EXPIRATION_SECONDS:3600}
+      expiration-seconds: ${APPLICATION_SECURITY_JWT_EXPIRATION_SECONDS}

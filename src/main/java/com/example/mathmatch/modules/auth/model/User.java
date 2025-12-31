@@ -40,11 +40,17 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private Role role;
 
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 
     @Builder.Default
+    @Column(name = "is_email_verified")
+    private boolean isEmailVerified = false;
+    
+    @Builder.Default
     private boolean active = true;
+    
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
