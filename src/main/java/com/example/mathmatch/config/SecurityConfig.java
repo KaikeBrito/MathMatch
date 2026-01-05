@@ -30,6 +30,8 @@ public class SecurityConfig {
                 .requestMatchers(
                         "/api/v1/auth/**",
                         "/v3/api-docs/**",
+                        "/api/v1/tutors/**",
+                        "/api/v1/webhooks/**",
                         "/swagger-ui/**",
                         "/swagger-ui.html"
                 ).permitAll()
