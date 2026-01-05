@@ -6,6 +6,9 @@ import com.example.mathmatch.modules.payment.dto.PaymentResponse;
 import com.example.mathmatch.modules.payment.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+
+import java.util.UUID;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,6 +32,9 @@ public class PaymentController {
         return ResponseEntity.ok(response);
     }
     
-    // Futuro: Endpoint de Webhook (POST /api/v1/payments/webhook)
-    // Esse será público (sem token de usuário), mas validado por assinatura do Gateway.
+    @PostMapping("/{paymentId}/reconcile")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('TUTOR')")
+    public ResponseEntity<PaymentResponse> reconcile(@PathVariable UUID paymentId) {
+        return ResponseEntity.ok(paymentService.forceReconciliation(paymentId));
+    }
 }

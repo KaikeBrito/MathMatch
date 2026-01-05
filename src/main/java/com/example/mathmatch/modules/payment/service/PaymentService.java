@@ -3,6 +3,7 @@ package com.example.mathmatch.modules.payment.service;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
+import com.example.mathmatch.modules.notifications.NotificationService;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
 import com.example.mathmatch.modules.payment.dto.PaymentResponse;
 import com.example.mathmatch.modules.payment.dto.WebhookEvent;
@@ -25,9 +26,10 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
-    private final PaymentGateway paymentGateway; 
+    private final PaymentGateway paymentGateway;
+    private final NotificationService notificationService; 
 
-    private static final double PLATFORM_FEE_PERCENTAGE = 0.20;
+    private static final double PLATFORM_FEE_PERCENTAGE = 0.20; 
 
     @Transactional
     public PaymentResponse initPayment(UUID userId, PaymentRequest request) {
@@ -39,7 +41,7 @@ public class PaymentService {
         }
 
         if (booking.getStatus() != BookingStatus.PENDING_PAYMENT) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Esta reserva não está aguardando pagamento (Status atual: " + booking.getStatus() + ")");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Esta reserva não está aguardando pagamento.");
         }
 
         var existingPayment = paymentRepository.findActivePaymentByBookingId(booking.getId());
@@ -70,6 +72,86 @@ public class PaymentService {
         return mapToResponse(payment, gatewayRes);
     }
 
+    @Transactional
+    public void processWebhook(WebhookEvent event) {
+        Payment payment = paymentRepository.findByExternalReference(event.getExternalId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado via referência externa"));
+
+        if (payment.getStatus() == PaymentStatus.APPROVED && "PAYMENT_APPROVED".equals(event.getEventType())) {
+            return;
+        }
+
+        switch (event.getEventType()) {
+            case "PAYMENT_APPROVED":
+                executePaymentApproval(payment);
+                break;
+
+            case "PAYMENT_DECLINED":
+            case "PAYMENT_FAILED":
+                payment.setStatus(PaymentStatus.FAILED);
+                paymentRepository.save(payment);
+                break;
+
+            default:
+                System.out.println("⚠️ Evento desconhecido: " + event.getEventType());
+        }
+    }
+
+    /**
+     * Método administrativo para corrigir falhas de Webhook.
+     * Consulta o Gateway manualmente e atualiza o sistema se necessário.
+     */
+    @Transactional
+    public PaymentResponse forceReconciliation(UUID paymentId) {
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado"));
+
+        if (payment.getStatus() == PaymentStatus.APPROVED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este pagamento já está aprovado.");
+        }
+
+        if (payment.getExternalReference() == null) {
+             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pagamento sem referência externa para consultar.");
+        }
+
+        PaymentStatus realStatus = paymentGateway.getPaymentStatus(payment.getExternalReference());
+
+        if (realStatus == PaymentStatus.APPROVED) {
+            executePaymentApproval(payment); // Lógica centralizada
+            System.out.println("✅ Reconciliação Manual: Pagamento Aprovado com Sucesso!");
+        } else {
+             payment.setStatus(realStatus);
+             paymentRepository.save(payment);
+        }
+
+        return mapToResponse(payment, null);
+    }
+
+    /**
+     * Centraliza TODA a lógica de aprovação.
+     * Garante que Webhook e Reconciliação Manual façam exatamente a mesma coisa.
+     */
+    private void executePaymentApproval(Payment payment) {
+        Booking booking = payment.getBooking();
+
+        payment.setStatus(PaymentStatus.APPROVED);
+        booking.setStatus(BookingStatus.CONFIRMED);
+
+        paymentRepository.save(payment);
+        bookingRepository.save(booking);
+
+        try {
+            notificationService.sendPaymentConfirmation(
+                    booking.getStudent().getEmail(),
+                    booking.getStudent().getName(),
+                    booking.getTutor().getUser().getName(),
+                    booking.getSlot().getStartTime().toString()
+            );
+        } catch (Exception e) {
+            System.err.println("Erro ao enviar notificação: " + e.getMessage());
+        }
+    }
+
     private PaymentResponse mapToResponse(Payment payment, GatewayResponse gatewayRes) {
         String url = (gatewayRes != null) ? gatewayRes.getPaymentUrl() : "https://mathmatch.com/pay/" + payment.getExternalReference();
         String qr = (gatewayRes != null) ? gatewayRes.getQrCodePayload() : null;
@@ -82,37 +164,5 @@ public class PaymentService {
                 .checkoutUrl(url)
                 .qrCode(qr)
                 .build();
-    }
-    
-    @Transactional
-    public void processWebhook(WebhookEvent event) {
-        Payment payment = paymentRepository.findByExternalReference(event.getExternalId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado via referência externa"));
-
-        if (payment.getStatus() == PaymentStatus.APPROVED && "PAYMENT_APPROVED".equals(event.getEventType())) {
-            return;
-        }
-
-        Booking booking = payment.getBooking();
-
-        switch (event.getEventType()) {
-            case "PAYMENT_APPROVED":
-                payment.setStatus(PaymentStatus.APPROVED);
-                
-                booking.setStatus(BookingStatus.CONFIRMED);
-                System.out.println("✅ Aula CONFIRMADA! Aluno: " + booking.getStudent().getName() + " | Prof: " + booking.getTutor().getUser().getName());
-                break;
-
-            case "PAYMENT_DECLINED":
-            case "PAYMENT_FAILED":
-                payment.setStatus(PaymentStatus.FAILED);
-                break;
-
-            default:
-                System.out.println("⚠️ Evento de webhook desconhecido: " + event.getEventType());
-        }
-
-        paymentRepository.save(payment);
-        bookingRepository.save(booking);
     }
 }

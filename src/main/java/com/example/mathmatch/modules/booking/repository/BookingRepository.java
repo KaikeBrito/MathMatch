@@ -38,4 +38,5 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     
     List<Booking> findAllByStatusAndCreatedAtBefore(BookingStatus status, LocalDateTime dateTime);
 
+    List<Booking> findAllByStatusAndSlotStartTimeBetween(BookingStatus status, LocalDateTime start, LocalDateTime end);
 }
