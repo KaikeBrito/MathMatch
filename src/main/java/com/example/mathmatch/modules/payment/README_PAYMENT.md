@@ -1,6 +1,6 @@
 # Documentação da Arquitetura MathMatch
 
-## 1. Serviço de Pagamento com API Gateway
+## 4. Serviço de Pagamento com API Gateway
 Fluxo de integração com Gateway e confirmação assíncrona.
 
 ```mermaid
