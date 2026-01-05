@@ -1,6 +1,7 @@
 package com.example.mathmatch.modules.payment.gateway;
 
 import com.example.mathmatch.modules.payment.model.Payment;
+import com.example.mathmatch.modules.payment.model.PaymentStatus;
 
 public interface PaymentGateway {
     
@@ -10,4 +11,6 @@ public interface PaymentGateway {
      * @return Um objeto contendo o ID externo e o Link/QR Code de pagamento.
      */
     GatewayResponse createTransaction(Payment payment);
+    
+    PaymentStatus getPaymentStatus(String externalReference);
 }

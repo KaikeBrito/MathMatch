@@ -3,6 +3,8 @@ package com.example.mathmatch.modules.payment.gateway.mock;
 import com.example.mathmatch.modules.payment.gateway.GatewayResponse;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.Payment;
+import com.example.mathmatch.modules.payment.model.PaymentStatus;
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -25,5 +27,11 @@ public class MockPaymentGateway implements PaymentGateway {
                 .paymentUrl("https://mathmatch.com/checkout-simulado/" + fakeExternalId)
                 .qrCodePayload(payment.getMethod().name().equals("PIX") ? "00020126360014BR.GOV.BCB.PIX..." : null)
                 .build();
+    }
+    
+    @Override
+    public PaymentStatus getPaymentStatus(String externalReference) {
+        log.info("🏦 [MOCK BANK] Verificando status manual para: {}", externalReference);
+        return PaymentStatus.APPROVED;
     }
 }
