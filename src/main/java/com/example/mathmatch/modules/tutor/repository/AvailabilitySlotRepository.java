@@ -7,12 +7,15 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface AvailabilitySlotRepository extends JpaRepository<AvailabilitySlot, UUID> {
 
     List<AvailabilitySlot> findAllByTutorUserIdAndStartTimeAfterOrderByStartTime(UUID tutorId, LocalDateTime now);
 
+    Optional<AvailabilitySlot> findByIdAndTutorUserId(UUID id, UUID tutorId);
+    
     @Query("SELECT COUNT(s) > 0 FROM AvailabilitySlot s " +
            "WHERE s.tutor.userId = :tutorId " +
            "AND s.startTime < :end " +
