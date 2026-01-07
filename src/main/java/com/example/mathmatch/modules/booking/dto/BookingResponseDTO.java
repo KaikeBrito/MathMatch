@@ -16,4 +16,5 @@ public class BookingResponseDTO {
     private LocalDateTime endTime;
     private Integer priceCents;
     private BookingStatus status;
+    private String meetingUrl;
 }

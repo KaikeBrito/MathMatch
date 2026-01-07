@@ -5,6 +5,8 @@ import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.notifications.NotificationService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BookingReminderService {
 
     private final BookingRepository bookingRepository;
@@ -32,15 +35,21 @@ public class BookingReminderService {
         );
 
         if (!upcomingBookings.isEmpty()) {
-            System.out.println("⏰ Enviando lembretes para " + upcomingBookings.size() + " aulas.");
-            
-            for (Booking booking : upcomingBookings) {
-                notificationService.sendClassReminder(
-                        booking.getStudent().getEmail(),
-                        booking.getStudent().getName(),
-                        booking.getMeetingUrl()
-                );
-            }
+        	log.info("⏰ [LEMBRETES] Processando fila de notificações para {} aulas.", upcomingBookings.size());
+
+        	for (Booking booking : upcomingBookings) {
+                try {
+                    notificationService.sendClassReminder(
+                            booking.getStudent().getEmail(),
+                            booking.getStudent().getName(),
+                            booking.getMeetingUrl()
+                    );
+                    log.debug("✅ Lembrete enviado para aluno: {}", booking.getStudent().getEmail());
+                    
+                } catch (Exception e) {
+                    log.error("🔥 Falha ao enviar lembrete para Booking ID: {}", booking.getId(), e);
+                }
+        	}
         }
     }
 }

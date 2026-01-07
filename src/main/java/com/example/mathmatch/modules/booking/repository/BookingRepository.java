@@ -27,7 +27,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b FROM Booking b " +
            "JOIN FETCH b.student s " +
            "JOIN FETCH b.slot " +
-           "WHERE b.tutor.userId = :tutorId " +
+           "WHERE b.tutor.id = :tutorId " +
            "ORDER BY b.slot.startTime ASC")
     List<Booking> findAllByTutorId(@Param("tutorId") UUID tutorId);
 
@@ -39,4 +39,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findAllByStatusAndCreatedAtBefore(BookingStatus status, LocalDateTime dateTime);
 
     List<Booking> findAllByStatusAndSlotStartTimeBetween(BookingStatus status, LocalDateTime start, LocalDateTime end);
+    
+    @Query("SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END FROM Booking b WHERE b.student.id = :studentId AND b.tutor.id = :tutorId")
+    boolean existsByStudentAndTutor(UUID studentId, UUID tutorId);
 }

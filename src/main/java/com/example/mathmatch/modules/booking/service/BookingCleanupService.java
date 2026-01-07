@@ -3,9 +3,12 @@ package com.example.mathmatch.modules.booking.service;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
+import com.example.mathmatch.modules.notifications.NotificationService; // <--- NOVO IMPORT
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +18,12 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BookingCleanupService {
 
     private final BookingRepository bookingRepository;
     private final AvailabilitySlotRepository slotRepository;
+    private final NotificationService notificationService;
 
     @Scheduled(fixedRate = 300000)
     @Transactional
@@ -31,9 +36,20 @@ public class BookingCleanupService {
 
         if (expiredBookings.isEmpty()) return;
 
-        System.out.println("🧹 Limpeza: Cancelando " + expiredBookings.size() + " reservas expiradas.");
+        log.info("🧹 [CLEANUP] Iniciando limpeza: Cancelando {} reservas expiradas.", expiredBookings.size());
 
         for (Booking booking : expiredBookings) {
+            log.debug("🗑️ Cancelando reserva expirada ID: {}", booking.getId());
+            
+            try {
+                notificationService.sendBookingCancellation(
+                    booking.getStudent().getEmail(),
+                    booking.getStudent().getName()
+                );
+            } catch (Exception e) {
+                log.error("🔥 Falha ao enviar email de cancelamento para ID: {}", booking.getId(), e);
+            }
+
             booking.setStatus(BookingStatus.CANCELED_BY_SYSTEM);
             
             AvailabilitySlot slot = booking.getSlot();

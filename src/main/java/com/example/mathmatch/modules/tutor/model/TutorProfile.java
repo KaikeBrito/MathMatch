@@ -17,7 +17,7 @@ import java.util.UUID;
 public class TutorProfile {
 
     @Id
-    private UUID userId;
+    private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId
@@ -32,6 +32,21 @@ public class TutorProfile {
     @Column(name = "certification_url")
     private String certificationUrl;
 
+    @Column(name = "average_rating")
+    @Builder.Default
+    private Double averageRating = 0.0;
+
+    @Column(name = "balance_cents", nullable = false)
+    @Builder.Default
+    private Integer balanceCents = 0;
+    		
+    @Column(name = "review_count")
+    @Builder.Default
+    private Integer reviewCount = 0;
+    
+    @Column(name = "photo_url")
+    private String photoUrl;
+    
     @Builder.Default
     private boolean verified = false;
 

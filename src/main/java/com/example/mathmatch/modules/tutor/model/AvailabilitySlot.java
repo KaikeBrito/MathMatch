@@ -21,6 +21,9 @@ public class AvailabilitySlot {
     @JoinColumn(name = "tutor_id", nullable = false)
     private TutorProfile tutor;
 
+    @Version
+    private Long version; 
+    
     @Column(nullable = false)
     private LocalDateTime startTime;
 
