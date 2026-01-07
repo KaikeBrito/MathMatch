@@ -45,6 +45,10 @@ public class Booking {
     @Column(name = "meeting_url")
     private String meetingUrl;
 
+    @Builder.Default
+    @Column(name = "reminder_sent", nullable = false)
+    private boolean reminderSent = false;
+    
     @CreationTimestamp
     private LocalDateTime createdAt;
     

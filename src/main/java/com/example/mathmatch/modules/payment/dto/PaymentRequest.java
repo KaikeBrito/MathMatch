@@ -1,15 +1,16 @@
 package com.example.mathmatch.modules.payment.dto;
 
 import com.example.mathmatch.modules.payment.model.PaymentMethod;
-import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.util.UUID;
 
 @Data
+@AllArgsConstructor 
+@NoArgsConstructor  
 public class PaymentRequest {
-    @NotNull
-    private UUID bookingId;
-    
-    @NotNull
-    private PaymentMethod method;
+ private UUID bookingId;
+ private PaymentMethod method;
 }

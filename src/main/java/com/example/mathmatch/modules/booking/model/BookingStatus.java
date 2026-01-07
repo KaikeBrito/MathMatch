@@ -7,5 +7,5 @@ public enum BookingStatus {
     CANCELED_BY_STUDENT,
     CANCELED_BY_TUTOR,
     CANCELED_BY_SYSTEM,
-    DISPUTED         
+    DISPUTED,          
 }

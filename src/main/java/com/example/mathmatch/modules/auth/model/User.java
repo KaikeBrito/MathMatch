@@ -40,7 +40,6 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private Role role;
 
-
     @CreationTimestamp
     private LocalDateTime createdAt;
 
@@ -50,7 +49,6 @@ public class User implements UserDetails {
     
     @Builder.Default
     private boolean active = true;
-    
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

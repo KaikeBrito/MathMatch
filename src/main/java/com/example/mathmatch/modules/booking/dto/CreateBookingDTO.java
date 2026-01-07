@@ -6,6 +6,9 @@ import java.util.UUID;
 
 @Data
 public class CreateBookingDTO {
-    @NotNull
+	@NotNull(message = "O ID do slot é obrigatório")
     private UUID slotId;
+
+    @NotNull(message = "O ID do tutor é obrigatório")
+    private UUID TutorId;
 }

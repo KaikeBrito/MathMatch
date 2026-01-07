@@ -10,10 +10,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.data.domain.Page;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +27,27 @@ public class TutorController {
 
     private final TutorService service;
 
+    @GetMapping
+    public ResponseEntity<Page<TutorResponse>> search(
+            @RequestParam(required = false) String subject,
+            @RequestParam(required = false) Integer maxPrice,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return ResponseEntity.ok(service.searchTutors(subject, maxPrice, page, size));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<TutorResponse> getTutorById(@PathVariable UUID id) {
+        return ResponseEntity.ok(service.getProfile(id));
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('TUTOR')")
+    public ResponseEntity<TutorResponse> getMyProfile(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(service.getProfile(user.getId()));
+    }
+
     @PutMapping("/me")
     @PreAuthorize("hasRole('TUTOR')")
     public ResponseEntity<TutorResponse> updateMyProfile(
@@ -34,15 +57,24 @@ public class TutorController {
         return ResponseEntity.ok(service.updateProfile(user.getId(), request));
     }
 
-    @GetMapping("/me")
+    @PatchMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('TUTOR')")
-    public ResponseEntity<TutorResponse> getMyProfile(@AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(service.getProfile(user.getId()));
+    public ResponseEntity<TutorResponse> uploadAvatar(
+            @AuthenticationPrincipal User user,
+            @RequestParam("file") MultipartFile file
+    ) {
+        return ResponseEntity.ok(service.uploadAvatar(user.getId(), file));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<TutorResponse> getTutorById(@PathVariable UUID id) {
-        return ResponseEntity.ok(service.getProfile(id));
+    @GetMapping("/{tutorId}/availability")
+    public ResponseEntity<List<AvailabilityResponse>> getTutorAvailability(@PathVariable UUID tutorId) {
+        return ResponseEntity.ok(service.getAvailableSlots(tutorId));
+    }
+
+    @GetMapping("/me/availability")
+    @PreAuthorize("hasRole('TUTOR')")
+    public ResponseEntity<List<AvailabilityResponse>> getMyAvailability(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(service.getMyFutureSlots(user.getId()));
     }
 
     @PostMapping("/me/availability")
@@ -55,14 +87,6 @@ public class TutorController {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/me/availability")
-    @PreAuthorize("hasRole('TUTOR')")
-    public ResponseEntity<List<AvailabilityResponse>> getMyAvailability(
-            @AuthenticationPrincipal User user
-    ) {
-        return ResponseEntity.ok(service.getMyFutureSlots(user.getId()));
-    }
-
     @DeleteMapping("/me/availability/{slotId}")
     @PreAuthorize("hasRole('TUTOR')")
     public ResponseEntity<Void> deleteAvailability(
@@ -71,15 +95,5 @@ public class TutorController {
     ) {
         service.deleteAvailability(user.getId(), slotId);
         return ResponseEntity.noContent().build();
-    }
-    
-    @GetMapping
-    public ResponseEntity<Page<TutorResponse>> search(
-            @RequestParam(required = false) String subject,
-            @RequestParam(required = false) Integer maxPrice,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
-    ) {
-        return ResponseEntity.ok(service.searchTutors(subject, maxPrice, page, size));
     }
 }

@@ -6,7 +6,9 @@ CREATE TABLE availability_slots (
     end_time TIMESTAMP WITHOUT TIME ZONE NOT NULL,
     is_booked BOOLEAN DEFAULT FALSE,
     
-    -- Restrição de Integridade: O fim deve ser depois do início
+    -- CAMPO NOVO PARA CONCORRÊNCIA
+    version BIGINT DEFAULT 0 NOT NULL, 
+    
     CONSTRAINT check_times CHECK (end_time > start_time)
 );
 
