@@ -1,6 +1,30 @@
 version: "3.9"
 
 services:
+  # ----------------------------------------------------------------
+  # 1. Banco de Dados (PostgreSQL)
+  # ----------------------------------------------------------------
+  postgres:
+    image: postgres:15-alpine
+    container_name: mathmatch-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------------
+  # 2. Cache & Sessão (Redis)
+  # ----------------------------------------------------------------
   redis:
     image: redis:7-alpine
     container_name: mathmatch-redis
@@ -10,6 +34,54 @@ services:
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
+  # ----------------------------------------------------------------
+  # 3. Aplicação (API Spring Boot)
+  # ----------------------------------------------------------------
+  api:
+    container_name: mathmatch-api
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    restart: on-failure
+    ports:
+      - "${SERVER_PORT}:8080"
+    volumes:
+      # SOLUÇÃO DO ERRO DE PERMISSÃO/DIRETÓRIO:
+      # Mapeia a pasta 'uploads' do seu projeto para dentro do container
+      - ./uploads:/app/uploads
+    environment:
+      # Spring Basics
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
+      
+      # Database Connection (Usa o nome do serviço 'postgres')
+      - DB_URL=jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      
+      # Redis Connection (Usa o nome do serviço 'redis')
+      - REDIS_HOST=${REDIS_HOST}
+      - REDIS_PORT=${REDIS_PORT}
+      
+      # App Secrets (Vindos do .env)
+      - EMAIL_SEND=${EMAIL_SEND}
+      - PASSWORD_SEND=${EMAIL_PASSWORD}
+      - APPLICATION_SECURITY_JWT_SECRET_KEY=${JWT_SECRET}
+      - APPLICATION_SECURITY_JWT_EXPIRATION_SECONDS=${JWT_EXPIRATION}
+      - MEETING_PROVIDER_URL=${MEETING_PROVIDER_URL}
+      - MEETING_ROOM_PREFIX=${MEETING_ROOM_PREFIX}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+# Volumes Gerenciados pelo Docker (para não perder dados ao reiniciar)
 volumes:
+  postgres_data:
   redis_data:

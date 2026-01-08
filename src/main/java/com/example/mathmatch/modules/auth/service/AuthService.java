@@ -6,7 +6,7 @@ import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
-import com.example.mathmatch.modules.notifications.NotificationService;
+import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
 import lombok.RequiredArgsConstructor;

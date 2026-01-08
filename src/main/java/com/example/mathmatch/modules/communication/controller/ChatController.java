@@ -4,6 +4,9 @@ import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
 import com.example.mathmatch.modules.communication.model.ChatMessage;
 import com.example.mathmatch.modules.communication.service.ChatService;
+
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,6 +21,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,6 +34,30 @@ public class ChatController {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatService chatService;
+    
+    /**
+     * Endpoint REST para envio de mensagem (Fallback e Documentação).
+     * URL: POST /api/v1/messages
+     */
+    @PostMapping("/api/v1/messages")
+    public ResponseEntity<ChatMessage> sendMessage(
+            @RequestBody @Valid ChatMessageDTO chatMessageDTO,
+            Authentication authentication
+    ) {
+        User currentUser = (User) authentication.getPrincipal();
+        
+        chatMessageDTO.setSenderId(currentUser.getId());
+
+        ChatMessage savedMsg = chatService.saveMessage(chatMessageDTO);
+
+        messagingTemplate.convertAndSendToUser(
+                savedMsg.getRecipientId().toString(), 
+                "/queue/messages",                      
+                savedMsg                               
+        );
+
+        return ResponseEntity.ok(savedMsg);
+    }
     
     /**
      * Endpoint STOMP para receber mensagens (Tempo Real).
@@ -69,7 +97,7 @@ public class ChatController {
             @PathVariable UUID recipientId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            Authentication authentication // Injetado pelo Spring Security
+            Authentication authentication
     ) {
         User currentUser = (User) authentication.getPrincipal();
         

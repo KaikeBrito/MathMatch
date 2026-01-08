@@ -4,7 +4,7 @@ import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.booking.service.MeetingLinkService;
-import com.example.mathmatch.modules.notifications.NotificationService;
+import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
 import com.example.mathmatch.modules.payment.dto.PaymentResponse;
 import com.example.mathmatch.modules.payment.dto.WebhookEvent;

@@ -3,7 +3,7 @@ package com.example.mathmatch.modules.booking.service;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
-import com.example.mathmatch.modules.notifications.NotificationService; // <--- NOVO IMPORT
+import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import lombok.RequiredArgsConstructor;
