@@ -1,8 +1,9 @@
-package com.example.mathmatch.modules.notifications.impl;
+package com.example.mathmatch.modules.notifications.service.impl;
 
-import com.example.mathmatch.modules.notifications.NotificationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+
+import com.example.mathmatch.modules.notifications.service.NotificationService;
 
 /**
  * Implementação de "Mock" para notificações.

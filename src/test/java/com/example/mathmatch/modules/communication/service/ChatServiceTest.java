@@ -1,0 +1,128 @@
+package com.example.mathmatch.modules.communication.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.example.mathmatch.modules.booking.repository.BookingRepository;
+import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
+import com.example.mathmatch.modules.communication.model.ChatMessage;
+import com.example.mathmatch.modules.communication.repository.ChatRepository;
+
+@ExtendWith(MockitoExtension.class)
+class ChatServiceTest {
+
+    @InjectMocks
+    private ChatService chatService;
+
+    @Mock
+    private ChatRepository chatRepository;
+
+    @Mock
+    private BookingRepository bookingRepository;
+
+    @Test
+    @DisplayName("Deve salvar mensagem com sucesso quando houver booking ativo")
+    void shouldSaveMessageSuccessfully() {
+        UUID senderId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        ChatMessageDTO dto = new ChatMessageDTO(senderId, recipientId, "Olá, tutor!");
+
+        when(bookingRepository.existsByStudentAndTutor(senderId, recipientId)).thenReturn(true);
+        
+        when(chatRepository.save(any(ChatMessage.class))).thenAnswer(invocation -> {
+            ChatMessage msg = invocation.getArgument(0);
+            msg.setId(UUID.randomUUID()); // Simula ID gerado pelo banco
+            return msg;
+        });
+
+        ChatMessage result = chatService.saveMessage(dto);
+
+        assertNotNull(result);
+        assertNotNull(result.getId());
+        assertEquals("Olá, tutor!", result.getContent());
+        assertEquals(senderId, result.getSenderId());
+        
+        verify(chatRepository).save(any(ChatMessage.class));
+    }
+
+    @Test
+    @DisplayName("Deve lançar erro ao tentar enviar mensagem para si mesmo")
+    void shouldThrowErrorWhenSenderIsRecipient() {
+        UUID userId = UUID.randomUUID();
+        ChatMessageDTO dto = new ChatMessageDTO(userId, userId, "Msg pra mim mesmo");
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, 
+            () -> chatService.saveMessage(dto));
+        
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(chatRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve lançar erro (Forbidden) se não houver booking entre as partes")
+    void shouldThrowForbiddenWhenNoBookingExists() {
+        UUID senderId = UUID.randomUUID();
+        UUID recipientId = UUID.randomUUID();
+        ChatMessageDTO dto = new ChatMessageDTO(senderId, recipientId, "Olá!");
+
+        when(bookingRepository.existsByStudentAndTutor(senderId, recipientId)).thenReturn(false);
+        when(bookingRepository.existsByStudentAndTutor(recipientId, senderId)).thenReturn(false);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, 
+            () -> chatService.saveMessage(dto));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(chatRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve buscar histórico de mensagens paginado")
+    void shouldGetChatHistory() {
+        UUID user1 = UUID.randomUUID();
+        UUID user2 = UUID.randomUUID();
+        Pageable pageable = PageRequest.of(0, 10);
+        
+        ChatMessage msg = ChatMessage.builder().content("Teste").build();
+        Page<ChatMessage> page = new PageImpl<>(List.of(msg));
+
+        when(chatRepository.findChatHistory(user1, user2, pageable)).thenReturn(page);
+
+        Page<ChatMessage> result = chatService.getChatHistory(user1, user2, pageable);
+
+        assertNotNull(result);
+        assertEquals(1, result.getTotalElements());
+        verify(chatRepository).findChatHistory(user1, user2, pageable);
+    }
+
+    @Test
+    @DisplayName("Deve marcar mensagens como lidas")
+    void shouldMarkMessagesAsRead() {
+        UUID readerId = UUID.randomUUID();
+        UUID senderId = UUID.randomUUID();
+
+        chatService.markMessagesAsRead(readerId, senderId);
+
+        verify(chatRepository).markAsRead(readerId, senderId);
+    }
+}

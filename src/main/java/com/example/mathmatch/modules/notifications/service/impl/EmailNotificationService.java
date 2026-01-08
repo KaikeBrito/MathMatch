@@ -1,20 +1,19 @@
-package com.example.mathmatch.modules.notifications.impl;
+package com.example.mathmatch.modules.notifications.service.impl;
 
-import com.example.mathmatch.modules.notifications.NotificationService;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Primary;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
+import com.example.mathmatch.modules.notifications.service.NotificationService;
+
 @Service
-@Primary
 @RequiredArgsConstructor
 @Slf4j
 public class EmailNotificationService implements NotificationService {

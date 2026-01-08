@@ -33,7 +33,7 @@ import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
-import com.example.mathmatch.modules.notifications.NotificationService;
+import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.Payment;
 import com.example.mathmatch.modules.payment.model.PaymentMethod;
