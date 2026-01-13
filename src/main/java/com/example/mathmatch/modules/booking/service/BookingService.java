@@ -8,10 +8,9 @@ import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
-import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import lombok.RequiredArgsConstructor;
-
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -27,6 +26,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BookingService {
 
     private final BookingRepository bookingRepository;
@@ -35,56 +35,63 @@ public class BookingService {
 
     /**
      * Tenta realizar a reserva de um horário.
-     * Este método é ATÔMICO. Ou tudo acontece, ou nada acontece.
+     * Utiliza Bloqueio Otimista (@Version no Slot) para prevenir Race Conditions.
      */
     @Transactional
     @CacheEvict(value = "tutor-slots", key = "#request.tutorId")
     public BookingResponseDTO createBooking(UUID studentId, CreateBookingDTO request) {
+        
         AvailabilitySlot slot = slotRepository.findById(request.getSlotId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Horário não encontrado"));
 
-        if (slot.getStartTime().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é possível agendar uma aula que já passou ou começou.");
-        }
+        User student = userRepository.findById(studentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Aluno não encontrado"));
 
-        if (slot.isBooked()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Este horário já foi reservado por outro aluno.");
-        }
-
-        if (slot.getTutor().getId().equals(studentId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Você não pode agendar uma aula consigo mesmo.");
-        }
-
-        User student = userRepository.getReferenceById(studentId);
-        TutorProfile tutor = slot.getTutor();
+        validateBookingRules(slot, student);
 
         try {
-        	if (slot.isBooked()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Horário indisponível.");
-           }
+            if (slot.isBooked()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Este horário já foi reservado.");
+            }
+            
             slot.setBooked(true);
             slotRepository.saveAndFlush(slot); 
 
             Booking booking = Booking.builder()
                     .student(student)
-                    .tutor(tutor)
+                    .tutor(slot.getTutor())
                     .slot(slot)
-                    .priceAtBookingCents(tutor.getHourlyRateCents())
+                    .priceAtBookingCents(slot.getTutor().getHourlyRateCents())
                     .status(BookingStatus.PENDING_PAYMENT)
                     .reminderSent(false)
                     .build();
 
             Booking savedBooking = bookingRepository.save(booking);
             
+            log.info("🎫 Reserva criada com sucesso: ID {} | Aluno: {} | Tutor: {}", 
+                     savedBooking.getId(), student.getEmail(), slot.getTutor().getUser().getEmail());
+            
             return mapToResponse(savedBooking);
+
         } catch (ObjectOptimisticLockingFailureException e) {
-             throw new ResponseStatusException(HttpStatus.CONFLICT, 
-                "Concorrência detectada: Outro aluno reservou este horário milissegundos antes de você.");
+            log.warn("⚔️ Concorrência detectada no Slot ID: {}", slot.getId());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, 
+                "Ops! Outro aluno finalizou a reserva deste horário milissegundos antes de você.");
         } catch (DataIntegrityViolationException e) {
-             throw new ResponseStatusException(HttpStatus.CONFLICT, 
-                "Ops! Tarde demais. Outro aluno concluiu a reserva deste horário agorinha.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Erro de integridade ao processar reserva.");
         }
     }
+
+    private void validateBookingRules(AvailabilitySlot slot, User student) {
+        if (slot.getStartTime().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é possível agendar uma aula no passado.");
+        }
+
+        if (slot.getTutor().getUser().getId().equals(student.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Você não pode agendar uma aula consigo mesmo.");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<BookingResponseDTO> getStudentBookings(UUID studentId) {
         return bookingRepository.findAllByStudentId(studentId).stream()
@@ -94,7 +101,7 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public List<BookingResponseDTO> getTutorBookings(UUID tutorUserId) {
-        return bookingRepository.findAllByTutorId(tutorUserId).stream()
+        return bookingRepository.findAllByTutorUserId(tutorUserId).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }

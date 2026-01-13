@@ -39,5 +39,8 @@ public class WebhookEvent implements Serializable {
      * (Opcional) Armazena o JSON original para fins de auditoria/log
      * caso precise depurar o que chegou exatamente.
      */
-    private String rawPayload; 
+    private String rawPayload;
+    
+    private String accountId;     // ID da conta conectada (tutor)
+    private String payloadStatus;
 }

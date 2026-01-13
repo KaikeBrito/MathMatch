@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+</head>
+<body style="font-family: sans-serif;">
+    <h2 style="color: green;">Pagamento Confirmado!</h2>
+    <p>Olá, <span th:text="${studentName}"></span>.</p>
+    <p>Sua aula com <strong><span th:text="${tutorName}"></span></strong> está agendada.</p>
+    <p>Data: <span th:text="${date}"></span></p>
+    <br/>
+    <a th:href="${meetingLink}" style="background: blue; color: white; padding: 10px;">Acessar Sala de Aula</a>
+</body>
+</html>

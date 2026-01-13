@@ -1,0 +1,70 @@
+package com.example.mathmatch.modules.payment.controller;
+
+import com.example.mathmatch.modules.auth.model.User;
+import com.example.mathmatch.modules.payment.dto.*;
+import com.example.mathmatch.modules.payment.model.WalletTransaction;
+import com.example.mathmatch.modules.payment.service.WalletService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/wallet")
+@RequiredArgsConstructor
+public class WalletController {
+
+    private final WalletService walletService;
+
+    @GetMapping
+    @PreAuthorize("hasRole('TUTOR')")
+    public ResponseEntity<WalletSummaryDTO> getSummary(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(walletService.getWalletSummary(user.getId()));
+    }
+
+    @PostMapping("/bank-account")
+    @PreAuthorize("hasRole('TUTOR')")
+    public ResponseEntity<Void> registerBankAccount(
+            @AuthenticationPrincipal User user,
+            @RequestBody @Valid BankAccountDTO dto
+    ) {
+        walletService.registerBankAccount(user.getId(), dto);
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/withdraw")
+    @PreAuthorize("hasRole('TUTOR')")
+    public ResponseEntity<Void> requestWithdraw(
+            @AuthenticationPrincipal User user,
+            @RequestBody @Valid WithdrawRequestDTO request
+    ) {
+        walletService.requestWithdraw(user.getId(), request);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/history")
+    @PreAuthorize("hasRole('TUTOR')")
+    public ResponseEntity<Page<WalletTransactionResponse>> getHistory(
+            @AuthenticationPrincipal User user,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        Page<WalletTransaction> transactions = walletService.getHistory(user.getId(), pageable);
+        
+        Page<WalletTransactionResponse> response = transactions.map(t -> new WalletTransactionResponse(
+                t.getId(),
+                t.getType().name(),
+                t.getAmountCents(),
+                t.getBalanceAfterCents(),
+                t.getDescription(),
+                t.getCreatedAt()
+        ));
+
+        return ResponseEntity.ok(response);
+    }
+}

@@ -1,9 +1,10 @@
 package com.example.mathmatch.modules.payment.dto;
 
-import com.example.mathmatch.modules.payment.model.PaymentStatus;
 import lombok.Builder;
 import lombok.Data;
 import java.util.UUID;
+
+import com.example.mathmatch.modules.payment.enums.PaymentStatus;
 
 @Data
 @Builder

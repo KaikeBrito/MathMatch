@@ -3,6 +3,8 @@ package com.example.mathmatch.modules.notifications.service.impl;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.notifications.async.RedisStreamProducer;
 import com.example.mathmatch.modules.notifications.dto.EmailRequest;
+import com.example.mathmatch.modules.notifications.enums.NotificationType;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
@@ -25,16 +27,16 @@ public class AsyncNotificationProducer implements NotificationService {
         params.put("date", date);
         params.put("meetingLink", meetingLink);
         
-        producer.publish(new EmailRequest("PAYMENT_CONFIRMATION", to, params));
+        producer.publish(new EmailRequest(NotificationType.PAYMENT_CONFIRMATION, to, params));
     }
-
+    
     @Override
     public void sendClassReminder(String to, String studentName, String link) {
         Map<String, String> params = new HashMap<>();
         params.put("studentName", studentName);
         params.put("link", link);
 
-        producer.publish(new EmailRequest("CLASS_REMINDER", to, params));
+        producer.publish(new EmailRequest(NotificationType.CLASS_REMINDER, to, params));
     }
 
     @Override
@@ -43,7 +45,7 @@ public class AsyncNotificationProducer implements NotificationService {
         params.put("userName", userName);
         params.put("resetLink", resetLink);
 
-        producer.publish(new EmailRequest("PASSWORD_RESET", to, params));
+        producer.publish(new EmailRequest(NotificationType.PASSWORD_RESET, to, params));
     }
 
     @Override
@@ -52,7 +54,7 @@ public class AsyncNotificationProducer implements NotificationService {
         params.put("userName", userName);
         params.put("verificationLink", verificationLink);
 
-        producer.publish(new EmailRequest("ACCOUNT_VERIFICATION", to, params));
+        producer.publish(new EmailRequest(NotificationType.ACCOUNT_VERIFICATION, to, params));
     }
 
     @Override
@@ -60,6 +62,6 @@ public class AsyncNotificationProducer implements NotificationService {
         Map<String, String> params = new HashMap<>();
         params.put("studentName", studentName);
 
-        producer.publish(new EmailRequest("BOOKING_CANCELLATION", to, params));
+        producer.publish(new EmailRequest(NotificationType.BOOKING_CANCELLATION, to, params));
     }
 }

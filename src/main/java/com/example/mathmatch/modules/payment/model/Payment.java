@@ -1,6 +1,9 @@
 package com.example.mathmatch.modules.payment.model;
 
 import com.example.mathmatch.modules.booking.model.Booking;
+import com.example.mathmatch.modules.payment.enums.PaymentMethod;
+import com.example.mathmatch.modules.payment.enums.PaymentStatus;
+
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;

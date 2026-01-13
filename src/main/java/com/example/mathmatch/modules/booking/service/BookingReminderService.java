@@ -4,10 +4,8 @@ import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,34 +21,40 @@ public class BookingReminderService {
     private final BookingRepository bookingRepository;
     private final NotificationService notificationService;
 
+    /**
+     * Verifica a cada 1 minuto se existem aulas começando nos próximos 20 minutos
+     * que AINDA NÃO tiveram lembrete enviado.
+     */
     @Scheduled(fixedRate = 60000)
-    @Transactional(readOnly = true)
+    @Transactional
     public void sendReminders() {
         LocalDateTime now = LocalDateTime.now();
-        
-        LocalDateTime windowStart = now.plusMinutes(15);
-        LocalDateTime windowEnd = now.plusMinutes(16);
+        LocalDateTime windowEnd = now.plusMinutes(20);
 
-        List<Booking> upcomingBookings = bookingRepository.findAllByStatusAndSlotStartTimeBetween(
-                BookingStatus.CONFIRMED, windowStart, windowEnd
+        List<Booking> upcomingBookings = bookingRepository.findAllByStatusAndSlotStartTimeBetweenAndReminderSentFalse(
+                BookingStatus.CONFIRMED, now, windowEnd
         );
 
-        if (!upcomingBookings.isEmpty()) {
-        	log.info("⏰ [LEMBRETES] Processando fila de notificações para {} aulas.", upcomingBookings.size());
+        if (upcomingBookings.isEmpty()) return;
 
-        	for (Booking booking : upcomingBookings) {
-                try {
-                    notificationService.sendClassReminder(
-                            booking.getStudent().getEmail(),
-                            booking.getStudent().getName(),
-                            booking.getMeetingUrl()
-                    );
-                    log.debug("✅ Lembrete enviado para aluno: {}", booking.getStudent().getEmail());
-                    
-                } catch (Exception e) {
-                    log.error("🔥 Falha ao enviar lembrete para Booking ID: {}", booking.getId(), e);
-                }
-        	}
+        log.info("⏰ [LEMBRETES] Enviando notificações para {} aulas iminentes.", upcomingBookings.size());
+
+        for (Booking booking : upcomingBookings) {
+            try {
+                notificationService.sendClassReminder(
+                        booking.getStudent().getEmail(),
+                        booking.getStudent().getName(),
+                        booking.getMeetingUrl()
+                );
+                
+                booking.setReminderSent(true);
+                bookingRepository.save(booking);
+                
+                log.debug("✅ Lembrete enviado e marcado para Booking ID: {}", booking.getId());
+
+            } catch (Exception e) {
+                log.error("🔥 Falha crítica ao enviar lembrete para Booking ID: {}", booking.getId(), e);
+            }
         }
     }
 }

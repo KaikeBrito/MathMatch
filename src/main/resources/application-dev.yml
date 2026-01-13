@@ -28,6 +28,9 @@ spring:
     show-sql: true
     hibernate:
       ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
 
   mail:
     host: smtp.gmail.com
@@ -47,7 +50,9 @@ application:
   security:
     jwt:
       secret-key: ${APPLICATION_SECURITY_JWT_SECRET_KEY}
-      expiration-seconds: ${APPLICATION_SECURITY_JWT_EXPIRATION_SECONDS}
+      expiration: ${APPLICATION_SECURITY_JWT_EXPIRATION}
+      refresh-token: ${APPLICATION_SECURITY_JWT_REFRESH_EXPIRATION}
+
   api:
     base-url: http://localhost:8080
   
@@ -60,3 +65,4 @@ application:
 
   payment:
     platform-fee-percentage: 0.20
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET}

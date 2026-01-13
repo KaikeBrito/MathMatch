@@ -2,7 +2,7 @@ package com.example.mathmatch.modules.notifications.async;
 
 import com.example.mathmatch.config.RedisStreamConfig;
 import com.example.mathmatch.modules.notifications.dto.EmailRequest;
-import com.example.mathmatch.modules.notifications.service.impl.EmailNotificationService;
+import com.example.mathmatch.modules.notifications.service.impl.EmailSenderService; // Use a nova service com Thymeleaf
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.stream.ObjectRecord;
@@ -10,65 +10,38 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.stream.StreamListener;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class RedisStreamConsumer implements StreamListener<String, ObjectRecord<String, EmailRequest>> {
 
-    private final EmailNotificationService emailService;
-    private final StringRedisTemplate redisTemplate;    
+    private final EmailSenderService emailService;
+    private final StringRedisTemplate redisTemplate;
 
     @Override
     public void onMessage(ObjectRecord<String, EmailRequest> message) {
         EmailRequest request = message.getValue();
         
-        log.info("📥 [REDIS] Processando: {} | ID: {}", request.type(), message.getId());
+        log.info("📥 [REDIS] Processando evento: {} | Para: {}", request.type(), request.to());
 
         try {
-            switch (request.type()) {
-                case "PAYMENT_CONFIRMATION" -> emailService.sendPaymentConfirmation(
-                        request.to(),
-                        request.params().get("studentName"),
-                        request.params().get("tutorName"),
-                        request.params().get("date"),
-                        request.params().get("meetingLink")
-                );
+            Map<String, Object> templateVariables = new HashMap<>(request.params());
 
-                case "CLASS_REMINDER" -> emailService.sendClassReminder(
-                        request.to(),
-                        request.params().get("studentName"),
-                        request.params().get("link")
-                );
-
-                case "PASSWORD_RESET" -> emailService.sendPasswordReset(
-                        request.to(),
-                        request.params().get("userName"),
-                        request.params().get("resetLink")
-                );
-
-                case "ACCOUNT_VERIFICATION" -> emailService.sendAccountVerification(
-                        request.to(),
-                        request.params().get("userName"),
-                        request.params().get("verificationLink")
-                );
-
-                case "BOOKING_CANCELLATION" -> emailService.sendBookingCancellation(
-                        request.to(),
-                        request.params().get("studentName")
-                );
-
-                default -> {
-                    log.warn("⚠️ Tipo de email desconhecido: {}", request.type());
-                    acknowledge(message.getId().toString());
-                    return;
-                }
-            }
+            emailService.sendEmail(
+                request.type(),                
+                request.to(),                  
+                request.type().getSubject(),  
+                templateVariables              
+            );
 
             acknowledge(message.getId().toString());
             log.info("✅ [REDIS] ACK confirmado para ID: {}", message.getId());
 
         } catch (Exception e) {
-            log.error("🔥 Erro ao processar mensagem {}: {}", message.getId(), e.getMessage());
+            log.error("🔥 Erro fatal ao processar mensagem {}: {}", message.getId(), e.getMessage());
         }
     }
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,24 +45,26 @@ class ChatServiceTest {
     @Test
     @DisplayName("Deve salvar mensagem com sucesso quando houver booking ativo")
     void shouldSaveMessageSuccessfully() {
-        UUID senderId = UUID.randomUUID();
+        UUID currentUser = UUID.randomUUID();
         UUID recipientId = UUID.randomUUID();
-        ChatMessageDTO dto = new ChatMessageDTO(senderId, recipientId, "Olá, tutor!");
+        ChatMessageDTO dto = new ChatMessageDTO(currentUser, recipientId, "Olá, tutor!");
 
-        when(bookingRepository.existsByStudentAndTutor(senderId, recipientId)).thenReturn(true);
+        // Mock para validar se há interação ativa
+        when(bookingRepository.hasActiveInteraction(currentUser, recipientId)).thenReturn(true);
         
         when(chatRepository.save(any(ChatMessage.class))).thenAnswer(invocation -> {
             ChatMessage msg = invocation.getArgument(0);
-            msg.setId(UUID.randomUUID()); // Simula ID gerado pelo banco
+            msg.setId(UUID.randomUUID());
+            msg.setSentAt(LocalDateTime.now());
             return msg;
         });
 
-        ChatMessage result = chatService.saveMessage(dto);
+        ChatMessage result = chatService.saveMessage(currentUser, dto);
 
         assertNotNull(result);
         assertNotNull(result.getId());
         assertEquals("Olá, tutor!", result.getContent());
-        assertEquals(senderId, result.getSenderId());
+        assertEquals(currentUser, result.getSenderId());
         
         verify(chatRepository).save(any(ChatMessage.class));
     }
@@ -73,7 +76,7 @@ class ChatServiceTest {
         ChatMessageDTO dto = new ChatMessageDTO(userId, userId, "Msg pra mim mesmo");
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, 
-            () -> chatService.saveMessage(dto));
+            () -> chatService.saveMessage(userId, dto));
         
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         verify(chatRepository, never()).save(any());
@@ -86,11 +89,10 @@ class ChatServiceTest {
         UUID recipientId = UUID.randomUUID();
         ChatMessageDTO dto = new ChatMessageDTO(senderId, recipientId, "Olá!");
 
-        when(bookingRepository.existsByStudentAndTutor(senderId, recipientId)).thenReturn(false);
-        when(bookingRepository.existsByStudentAndTutor(recipientId, senderId)).thenReturn(false);
+        when(bookingRepository.hasActiveInteraction(senderId, recipientId)).thenReturn(false);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, 
-            () -> chatService.saveMessage(dto));
+            () -> chatService.saveMessage(senderId, dto));
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
         verify(chatRepository, never()).save(any());

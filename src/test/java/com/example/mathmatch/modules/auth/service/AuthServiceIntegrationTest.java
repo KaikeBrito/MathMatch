@@ -2,23 +2,29 @@ package com.example.mathmatch.modules.auth.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.when; // Importante
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 
 import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
-import jakarta.mail.internet.MimeMessage; // Importante
-import jakarta.mail.Session; // Importante
+import jakarta.mail.internet.MimeMessage;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach; // Importante
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.stream.ObjectRecord;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.stream.StreamMessageListenerContainer;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -35,10 +41,12 @@ import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
+import com.example.mathmatch.modules.notifications.dto.EmailRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Testcontainers 
-@ActiveProfiles("test") 
+@Testcontainers
+@ActiveProfiles("test")
 class AuthServiceIntegrationTest {
 
     @Container
@@ -48,8 +56,17 @@ class AuthServiceIntegrationTest {
     static GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
             .withExposedPorts(6379);
 
-    @MockitoBean 
-    private JavaMailSender javaMailSender;
+    @TestConfiguration
+    static class TestConfig {
+        @Bean
+        @Primary
+        public JavaMailSender javaMailSender() {
+            JavaMailSender mailSender = mock(JavaMailSender.class);
+            MimeMessage mimeMessage = mock(MimeMessage.class);
+            doReturn(mimeMessage).when(mailSender).createMimeMessage();
+            return mailSender;
+        }
+    }
     
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -58,72 +75,77 @@ class AuthServiceIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", redis::getFirstMappedPort);
+        
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
         registry.add("spring.jpa.properties.hibernate.dialect", () -> "org.hibernate.dialect.PostgreSQLDialect");
         registry.add("application.api.base-url", () -> "http://localhost:8080");
         registry.add("application.frontend.base-url", () -> "http://localhost:3000");
-        registry.add("application.security.jwt.secret-key", () -> "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970"); 
-        registry.add("application.security.jwt.expiration-seconds", () -> 3600);
+        
+        registry.add("application.security.jwt.secret-key", () -> "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970");
+        registry.add("application.security.jwt.expiration", () -> 3600000);
+        registry.add("application.security.jwt.refresh-token", () -> 86400000);
+        
+        // Chaves específicas do Payment Service
+        registry.add("application.payment.platform-fee-percentage", () -> "0.20");
+        registry.add("application.payment.webhook-secret", () -> "test-secret-key-123");
+        
+        registry.add("application.meeting.provider-url", () -> "http://mock.com");
+        registry.add("application.meeting.room-prefix", () -> "test-");
+        
         registry.add("spring.mail.username", () -> "test@mathmatch.com");
         registry.add("spring.mail.password", () -> "password");
         registry.add("spring.mail.host", () -> "localhost");
         registry.add("spring.mail.port", () -> "587");
-        registry.add("application.payment.platform-fee-percentage", () -> "0.20");
-        registry.add("application.meeting.provider-url", () -> "http://mock.com");
-        registry.add("application.meeting.room-prefix", () -> "test-");
     }
 
-    @Autowired
-    private AuthService authService;
+    @Autowired private AuthService authService;
+    @Autowired private UserRepository userRepository;
+    @Autowired private RedisTemplate<String, Object> redisTemplate;
+    @Autowired private RedisConnectionFactory redisConnectionFactory;
 
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private StringRedisTemplate stringRedisTemplate; 
-
-    @Autowired
-    private RedisTemplate<String, Object> redisTemplate;
+    @MockitoBean
+    private StreamMessageListenerContainer<String, ObjectRecord<String, EmailRequest>> streamListenerContainer;
 
     @BeforeEach
-    void setupMailMock() {
-        MimeMessage mimeMessage = new MimeMessage((Session) null);
-        when(javaMailSender.createMimeMessage()).thenReturn(mimeMessage);
-    }
-
-    @AfterEach
-    void tearDown() {
+    void setup() {
         userRepository.deleteAll();
-        if (stringRedisTemplate.getConnectionFactory() != null) {
-            stringRedisTemplate.getConnectionFactory().getConnection().serverCommands().flushAll();
+        
+        try {
+            redisConnectionFactory.getConnection().serverCommands().flushAll();
+        } catch (Exception e) {
+            // Ignora erros de conexão fechada
         }
     }
 
     @Test
-    @DisplayName("Integração Completa: Signup deve gravar no Postgres e Token no Redis")
+    @DisplayName("Integração: Signup deve gravar no Postgres e Token no Redis")
     void shouldPersistUserInPostgresAndTokenInRedis() {
-        SignupRequest request = new SignupRequest("Integration User", "integration@test.com", "123456", Role.STUDENT);
+        SignupRequest request = new SignupRequest("Integration User", "integration@test.com", "Calado123!", Role.STUDENT);
 
         AuthResponse response = authService.signup(request);
 
         assertThat(response).isNotNull();
-        assertThat(response.getToken()).isNotBlank();
+        assertThat(response.getAccessToken()).isNotBlank();
 
         User user = userRepository.findByEmail("integration@test.com").orElseThrow();
         assertThat(user.getId()).isNotNull();
         assertThat(user.isEmailVerified()).isFalse();
 
-        Set<String> keys = stringRedisTemplate.keys("auth:confirm:*");
-        assertThat(keys).isNotEmpty();
-        
-        String key = keys.iterator().next(); 
-        String storedUserId = stringRedisTemplate.opsForValue().get(key);
-        
-        assertThat(storedUserId).contains(user.getId().toString());
+        Awaitility.await()
+            .atMost(5, TimeUnit.SECONDS)
+            .untilAsserted(() -> {
+                Set<String> keys = redisTemplate.keys("auth:confirm:*");
+                assertThat(keys).isNotEmpty();
+                
+                String key = keys.iterator().next(); 
+                Object storedValue = redisTemplate.opsForValue().get(key);
+                
+                assertThat(storedValue.toString()).isEqualTo(user.getId().toString());
+            });
     }
 
     @Test
-    @DisplayName("Integração Completa: ConfirmToken deve atualizar Postgres e limpar Redis")
+    @DisplayName("Integração: ConfirmToken deve validar e ativar usuário")
     void shouldVerifyUserAndCleanRedis() {
         User user = User.builder()
                 .name("To Confirm")
@@ -147,7 +169,7 @@ class AuthServiceIntegrationTest {
         User updatedUser = userRepository.findById(user.getId()).orElseThrow();
         assertTrue(updatedUser.isEmailVerified());
 
-        String tokenValue = stringRedisTemplate.opsForValue().get(redisKey);
+        Object tokenValue = redisTemplate.opsForValue().get(redisKey);
         assertThat(tokenValue).isNull(); 
     }
 }

@@ -16,40 +16,39 @@ CREATE TABLE users (
 -- Índice para login rápido
 CREATE INDEX idx_users_email ON users(email);
 
--- 2. Tabela de Tokens de Recuperação de Senha (Esqueci a Senha)
-CREATE TABLE password_reset_tokens (
-    id UUID PRIMARY KEY,
-    token VARCHAR(255) NOT NULL UNIQUE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expiry_date TIMESTAMP WITHOUT TIME ZONE NOT NULL
-);
-
--- 3. Tabela de Perfil do Professor
+-- 2. Tabela de Perfil do Professor
 -- Contém os novos campos: photo_url e balance_cents
 CREATE TABLE tutor_profiles (
-    id UUID PRIMARY KEY, -- ID da Entidade TutorProfile
-    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID PRIMARY KEY, -- O ID do perfil é o mesmo ID do usuário (1:1)
     
     bio TEXT,
     hourly_rate_cents INTEGER,
-    subjects VARCHAR(500),
     verified BOOLEAN DEFAULT FALSE,
     
-    -- NOVOS CAMPOS (Upload e Financeiro)
-    photo_url VARCHAR(500),
-    balance_cents INTEGER DEFAULT 0 NOT NULL,
+    -- Mídia e Documentos
+    photo_url VARCHAR(255),
+    certification_url VARCHAR(255),
     
-    -- Campos de Reputação
+    -- Reputação (Calculados via triggers ou batch jobs)
     average_rating DOUBLE PRECISION DEFAULT 0.0,
-    review_count INTEGER DEFAULT 0
+    review_count INTEGER DEFAULT 0,
+
+    -- Constraint
+    CONSTRAINT fk_tutor_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- 4. Tabela de Matérias do Professor (ElementCollection)
 -- Permite que um professor tenha várias matérias: ["Cálculo 1", "Álgebra"]
 CREATE TABLE tutor_subjects (
-    user_id UUID NOT NULL REFERENCES tutor_profiles(user_id) ON DELETE CASCADE,
-    subject VARCHAR(100) NOT NULL
+    user_id UUID NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    
+    CONSTRAINT fk_tutor_subjects_profile 
+        FOREIGN KEY (user_id) REFERENCES tutor_profiles(user_id) ON DELETE CASCADE
 );
+
+-- Índice para buscar professores por matéria rapidamente
+CREATE INDEX idx_tutor_subjects_subject ON tutor_subjects(subject);
 
 -- Índices para performance
 CREATE INDEX idx_users_email ON users(email);
