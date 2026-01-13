@@ -1,11 +1,12 @@
 package com.example.mathmatch.modules.payment.dto;
 
-import com.example.mathmatch.modules.payment.model.PaymentMethod;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.UUID;
+
+import com.example.mathmatch.modules.payment.enums.PaymentMethod;
 
 @Data
 @AllArgsConstructor 

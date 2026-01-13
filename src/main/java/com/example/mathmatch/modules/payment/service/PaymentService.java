@@ -1,5 +1,24 @@
 package com.example.mathmatch.modules.payment.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.InvalidKeyException;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.UUID;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
+
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
@@ -8,23 +27,21 @@ import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
 import com.example.mathmatch.modules.payment.dto.PaymentResponse;
 import com.example.mathmatch.modules.payment.dto.WebhookEvent;
+import com.example.mathmatch.modules.payment.enums.PaymentStatus;
+import com.example.mathmatch.modules.payment.enums.TransactionStatus;
+import com.example.mathmatch.modules.payment.enums.TransactionType;
+import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
 import com.example.mathmatch.modules.payment.gateway.GatewayResponse;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.Payment;
-import com.example.mathmatch.modules.payment.model.PaymentStatus;
+import com.example.mathmatch.modules.payment.model.Wallet;
+import com.example.mathmatch.modules.payment.model.WalletTransaction;
 import com.example.mathmatch.modules.payment.repository.PaymentRepository;
-import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
+import com.example.mathmatch.modules.payment.repository.WalletRepository;
+import com.example.mathmatch.modules.payment.repository.WalletTransactionRepository;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.time.Duration;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -36,12 +53,19 @@ public class PaymentService {
     private final PaymentGateway paymentGateway;
     private final NotificationService notificationService;
     private final MeetingLinkService meetingLinkService;
-    private final TutorProfileRepository tutorProfileRepository;
+
+    private final WalletRepository walletRepository;
+    private final WalletTransactionRepository walletTransactionRepository;
+    
+    private final InvoiceService invoiceService;
     
     private final StringRedisTemplate redisTemplate; 
 
     @Value("${application.payment.platform-fee-percentage}")
     private double platformFeePercentage;
+
+    @Value("${application.payment.webhook-secret}")
+    private String webhookSecret;
 
     @Transactional
     public PaymentResponse initPayment(UUID userId, PaymentRequest request) {
@@ -61,6 +85,15 @@ public class PaymentService {
             return mapToResponse(existingPayment.get(), null);
         }
 
+        Wallet tutorWallet = walletRepository.findByTutorId(booking.getTutor().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, 
+                        "O tutor ainda não configurou a carteira."));
+
+        if (tutorWallet.getGatewayStatus() != WalletGatewayStatus.ACTIVE) {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, 
+                     "O tutor está com cadastro bancário pendente/irregular. Escolha outro horário ou tutor.");
+        }
+
         int grossAmount = booking.getPriceAtBookingCents();
         int platformFee = (int) Math.round(grossAmount * platformFeePercentage);
         int netAmount = grossAmount - platformFee;
@@ -76,7 +109,12 @@ public class PaymentService {
 
         payment = paymentRepository.save(payment);
 
-        GatewayResponse gatewayRes = paymentGateway.createTransaction(payment);
+        GatewayResponse gatewayRes = paymentGateway.createTransaction(
+                payment, 
+                tutorWallet.getGatewayAccountId(),
+                netAmount,    
+                platformFee     
+        );
 
         payment.setExternalReference(gatewayRes.getExternalId());
         paymentRepository.save(payment);
@@ -84,14 +122,12 @@ public class PaymentService {
         return mapToResponse(payment, gatewayRes);
     }
 
-    /**
-     * Processa Webhooks com Idempotência via Redis.
-     * Evita que dois requests simultâneos do gateway processem o mesmo pagamento.
-     */
     @Transactional
-    public void processWebhook(WebhookEvent event) {
-        String idempotencyKey = "webhook::" + event.getId();
+    public void processWebhook(WebhookEvent event, String signatureHeader, String rawPayload) {
+        
+        validateWebhookSignature(signatureHeader, rawPayload);
 
+        String idempotencyKey = "webhook::" + event.getId();
         Boolean isFirstProcessing = redisTemplate.opsForValue()
                 .setIfAbsent(idempotencyKey, "PROCESSING", Duration.ofMinutes(5));
 
@@ -101,11 +137,15 @@ public class PaymentService {
         }
 
         try {
+            if ("ACCOUNT_UPDATED".equalsIgnoreCase(event.getEventType())) {
+                handleAccountUpdate(event);
+                return;
+            }
+
             Payment payment = paymentRepository.findByExternalReference(event.getExternalId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado"));
 
             if (payment.getStatus() == PaymentStatus.APPROVED && isApprovedEvent(event.getEventType())) {
-                log.info("ℹ️ Pagamento já estava aprovado: {}", payment.getId());
                 return;
             }
 
@@ -113,14 +153,48 @@ public class PaymentService {
                 executePaymentApproval(payment);
             } else if (isFailedEvent(event.getEventType())) {
                 handlePaymentFailure(payment);
-            } else {
-                log.warn("⚠️ Evento desconhecido: {}", event.getEventType());
-            }
+            } 
         } finally {
-            // Opcional: Remover chave se quiser permitir reprocessamento em caso de erro, 
-            // mas geralmente deixamos expirar para evitar loops de erro.
-            // redisTemplate.delete(idempotencyKey); 
+            redisTemplate.delete(idempotencyKey); 
         }
+    }
+
+    private void validateWebhookSignature(String signatureHeader, String payload) {
+        if (signatureHeader == null || webhookSecret == null) {
+            log.error("Configuração de segurança de webhook incompleta.");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Erro de configuração de segurança");
+        }
+        try {
+            Mac sha256_HMAC = Mac.getInstance("HmacSHA256");
+            SecretKeySpec secret_key = new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            sha256_HMAC.init(secret_key);
+
+            byte[] hash = sha256_HMAC.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            String expectedSignature = HexFormat.of().formatHex(hash);
+
+            if (!expectedSignature.equals(signatureHeader)) { 
+                log.error("🚨 Assinatura de Webhook Inválida! IP Suspeito.");
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Assinatura inválida");
+            }
+        } catch (NoSuchAlgorithmException | InvalidKeyException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Erro criptográfico interno");
+        }
+    }
+
+    private void handleAccountUpdate(WebhookEvent event) {
+        String gatewayAccountId = event.getAccountId(); 
+        String status = event.getPayloadStatus();
+
+        walletRepository.findByGatewayAccountId(gatewayAccountId).ifPresent(wallet -> {
+            if ("active".equalsIgnoreCase(status) || "verified".equalsIgnoreCase(status)) {
+                wallet.setGatewayStatus(WalletGatewayStatus.ACTIVE);
+                log.info("✅ Conta do Tutor {} aprovada (KYC).", wallet.getTutor().getId());
+            } else if ("rejected".equalsIgnoreCase(status) || "disabled".equalsIgnoreCase(status)) {
+                wallet.setGatewayStatus(WalletGatewayStatus.REJECTED);
+                log.warn("❌ Conta do Tutor {} rejeitada ou suspensa.", wallet.getTutor().getId());
+            }
+            walletRepository.save(wallet);
+        });
     }
 
     private boolean isApprovedEvent(String eventType) {
@@ -152,13 +226,30 @@ public class PaymentService {
         paymentRepository.save(payment);
         bookingRepository.save(booking);
 
-        tutorProfileRepository.incrementBalance(
-                booking.getTutor().getId(),
-                payment.getNetAmountCents()
-        );
+        // ... (lógica da Wallet aqui) ...
+        Wallet wallet = walletRepository.findByTutorIdWithLock(booking.getTutor().getId())
+                .orElseThrow(() -> new IllegalStateException("Carteira não encontrada."));
+        wallet.deposit(payment.getNetAmountCents());
+        walletRepository.save(wallet);
         
-        log.info("💰 Saldo creditado (Atomic): R$ {} para Tutor {}", 
-                payment.getNetAmountCents() / 100.0, booking.getTutor().getId());
+        walletTransactionRepository.save(WalletTransaction.builder()
+                .tutor(wallet.getTutor())
+                .type(TransactionType.CREDIT)
+                .status(TransactionStatus.COMPLETED)
+                .amountCents(payment.getNetAmountCents())
+                .balanceAfterCents(wallet.getBalanceCents())
+                .description("Aula confirmada: " + booking.getStudent().getName())
+                .build());
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                // Aqui o Payment ID já existe garantido no banco para qualquer thread ler
+                invoiceService.generatePlatformInvoice(payment);
+                
+                log.info("📄 Solicitação de NF enviada (Async) para Pagamento {}", payment.getId());
+            }
+        });
 
         try {
             notificationService.sendPaymentConfirmation(
@@ -171,6 +262,8 @@ public class PaymentService {
         } catch (Exception e) {
             log.error("🔥 Erro não bloqueante ao enviar email: {}", e.getMessage());
         }
+        
+        log.info("💰 Pagamento Aprovado. Tutor: {}, Valor Líquido: {}", booking.getTutor().getId(), payment.getNetAmountCents());
     }
 
     @Transactional

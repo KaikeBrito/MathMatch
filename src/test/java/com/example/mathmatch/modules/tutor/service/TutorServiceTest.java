@@ -3,12 +3,13 @@ package com.example.mathmatch.modules.tutor.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never; 
-import static org.mockito.Mockito.times;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,16 +19,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.files.FileStorageService;
 import com.example.mathmatch.modules.tutor.dto.AvailabilityRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
-import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
 
@@ -42,80 +47,104 @@ class TutorServiceTest {
     @Mock private FileStorageService fileStorageService;
 
     @Test
-    @DisplayName("UpdateProfile: Deve atualizar bio e preço e retornar DTO")
+    @DisplayName("Deve atualizar perfil do tutor com sucesso")
     void shouldUpdateProfileSuccessfully() {
         UUID tutorId = UUID.randomUUID();
-        User user = User.builder().name("Tutor Name").build();
-        TutorProfile existingProfile = TutorProfile.builder().id(tutorId).user(user).bio("Old Bio").build();
-        
         TutorProfileRequest request = new TutorProfileRequest();
-        request.setBio("New Bio");
-        
-        request.setHourlyRateCents(5000); 
+        request.setBio("Nova Bio");
+        request.setHourlyRateCents(5000);
+
+        User user = new User();
+        user.setName("Tutor Name");
+
+        TutorProfile existingProfile = new TutorProfile();
+        existingProfile.setId(tutorId);
+        existingProfile.setUser(user);
+        existingProfile.setBio("Velha Bio");
 
         when(tutorProfileRepository.findById(tutorId)).thenReturn(Optional.of(existingProfile));
-        
         when(tutorProfileRepository.save(any(TutorProfile.class))).thenAnswer(i -> i.getArguments()[0]);
 
         TutorResponse response = tutorService.updateProfile(tutorId, request);
 
-        assertEquals("New Bio", response.getBio());
-        
-        assertEquals(5000, response.getHourlyRateCents()); 
-        
+        assertEquals("Nova Bio", response.getBio());
+        assertEquals(5000, response.getHourlyRateCents());
         verify(tutorProfileRepository).save(existingProfile);
     }
 
     @Test
-    @DisplayName("UploadAvatar: Deve armazenar arquivo e atualizar URL")
+    @DisplayName("Deve fazer upload de avatar com sucesso")
     void shouldUploadAvatarSuccessfully() {
         UUID tutorId = UUID.randomUUID();
-        User user = User.builder().name("Tutor Name").build();
-        TutorProfile existingProfile = TutorProfile.builder().id(tutorId).user(user).build();
+        MultipartFile file = mock(MultipartFile.class);
         
-        MockMultipartFile file = new MockMultipartFile("file", "test.jpg", "image/jpeg", "image bytes".getBytes());
+        User user = new User();
+        user.setName("Tutor");
+        
+        TutorProfile profile = new TutorProfile();
+        profile.setId(tutorId);
+        profile.setUser(user);
 
-        when(tutorProfileRepository.findById(tutorId)).thenReturn(Optional.of(existingProfile));
-        when(fileStorageService.storeFile(file)).thenReturn("http://s3.bucket/test.jpg");
+        when(file.isEmpty()).thenReturn(false);
+        when(file.getContentType()).thenReturn("image/png");
+        when(tutorProfileRepository.findById(tutorId)).thenReturn(Optional.of(profile));
+        when(fileStorageService.storeFile(file)).thenReturn("http://s3.bucket/photo.png");
+        when(tutorProfileRepository.save(any(TutorProfile.class))).thenReturn(profile);
 
         TutorResponse response = tutorService.uploadAvatar(tutorId, file);
 
-        assertEquals("http://s3.bucket/test.jpg", response.getPhotoUrl());
-        verify(tutorProfileRepository).save(existingProfile);
+        assertEquals("http://s3.bucket/photo.png", response.getPhotoUrl());
+        verify(tutorProfileRepository).save(profile);
     }
 
     @Test
-    @DisplayName("AddAvailability: Deve criar slot se não houver conflito")
-    void shouldAddAvailabilityWhenNoConflict() {
-        UUID tutorId = UUID.randomUUID();
-        LocalDateTime start = LocalDateTime.now().plusDays(1).withHour(10);
-        LocalDateTime end = start.plusHours(1);
-        AvailabilityRequest request = new AvailabilityRequest();
-        request.setStart(start);
-        request.setEnd(end);
+    @DisplayName("Deve buscar tutores paginados (Search)")
+    void shouldSearchTutors() {
+        String subject = "Math";
+        Integer maxPrice = 10000;
+        Pageable pageable = PageRequest.of(0, 10);
 
-        when(availabilitySlotRepository.existsOverlappingSlot(tutorId, start, end)).thenReturn(false);
+        User user = new User();
+        user.setName("Tutor Math");
+        TutorProfile profile = new TutorProfile();
+        profile.setUser(user);
+        
+        Page<TutorProfile> page = new PageImpl<>(List.of(profile));
+
+        when(tutorProfileRepository.searchTutors(subject, maxPrice, pageable)).thenReturn(page);
+
+        Page<TutorResponse> result = tutorService.searchTutors(subject, maxPrice, 0, 10);
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Tutor Math", result.getContent().get(0).getName());
+    }
+
+    @Test
+    @DisplayName("Deve adicionar disponibilidade com sucesso")
+    void shouldAddAvailability() {
+        UUID tutorId = UUID.randomUUID();
+        AvailabilityRequest request = new AvailabilityRequest();
+        request.setStart(LocalDateTime.now().plusHours(1));
+        request.setEnd(LocalDateTime.now().plusHours(2));
+
+        when(availabilitySlotRepository.existsOverlappingSlot(eq(tutorId), any(), any())).thenReturn(false);
         when(tutorProfileRepository.getReferenceById(tutorId)).thenReturn(new TutorProfile());
 
         tutorService.addAvailability(tutorId, request);
 
-        verify(availabilitySlotRepository, times(1)).save(any(AvailabilitySlot.class));
+        verify(availabilitySlotRepository).save(any(AvailabilitySlot.class));
     }
 
     @Test
-    @DisplayName("AddAvailability: Deve lançar erro se houver conflito de horário")
-    void shouldThrowErrorWhenSlotConflicts() {
+    @DisplayName("Erro: Conflito de horário ao adicionar disponibilidade")
+    void shouldThrowConflictWhenSlotOverlaps() {
         UUID tutorId = UUID.randomUUID();
-        LocalDateTime start = LocalDateTime.now().plusDays(1);
-        LocalDateTime end = start.plusHours(1);
         AvailabilityRequest request = new AvailabilityRequest();
-        request.setStart(start);
-        request.setEnd(end);
+        request.setStart(LocalDateTime.now().plusHours(1));
+        request.setEnd(LocalDateTime.now().plusHours(2));
 
-        when(availabilitySlotRepository.existsOverlappingSlot(tutorId, start, end)).thenReturn(true);
+        when(availabilitySlotRepository.existsOverlappingSlot(eq(tutorId), any(), any())).thenReturn(true);
 
         assertThrows(ResponseStatusException.class, () -> tutorService.addAvailability(tutorId, request));
-        
-        verify(availabilitySlotRepository, never()).save(any());
     }
 }

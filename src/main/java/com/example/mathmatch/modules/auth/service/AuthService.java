@@ -2,6 +2,7 @@ package com.example.mathmatch.modules.auth.service;
 
 import com.example.mathmatch.modules.auth.dto.AuthResponse;
 import com.example.mathmatch.modules.auth.dto.LoginRequest;
+import com.example.mathmatch.modules.auth.dto.RefreshTokenRequest;
 import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
@@ -22,10 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Serviço responsável por todo o ciclo de vida de Autenticação e Autorização.
- * Gerencia Cadastro, Login, Recuperação de Senha e Validação de E-mail via Redis.
+ * Gerencia Cadastro, Login, Refresh Token, Recuperação de Senha e Validação de E-mail via Redis.
  */
 @Service
 @RequiredArgsConstructor
@@ -50,20 +52,21 @@ public class AuthService {
     private static final String CONFIRM_PREFIX = "auth:confirm:";
     private static final String RESET_PREFIX = "auth:reset:";
 
+    private static final String PASSWORD_PATTERN = "^(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_])(?=\\S+$).{8,}$";
+    private static final Pattern PATTERN = Pattern.compile(PASSWORD_PATTERN);
+
     /**
-     * Realiza o cadastro de um novo usuário (Aluno ou Tutor).
-     * 1. Salva no Postgres.
-     * 2. Se for Tutor, cria o perfil inicial.
-     * 3. Gera token de verificação no Redis (TTL 24h).
-     * 4. Envia email assíncrono.
-     * 5. Retorna o JWT para login imediato (estratégia de "Optimistic Login").
+     * Realiza o cadastro de um novo usuário.
+     * Gera Access Token e Refresh Token para login imediato (Optimistic Login).
      */
     @Transactional
     public AuthResponse signup(SignupRequest request) {
-        
+
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email já cadastrado."); 
+            throw new IllegalArgumentException("Email já cadastrado na plataforma."); 
         }
+
+        validateStrongPassword(request.getPassword());
 
         var user = User.builder()
                 .name(request.getName())
@@ -80,7 +83,6 @@ public class AuthService {
             TutorProfile profile = TutorProfile.builder()
                     .user(savedUser)
                     .verified(false)
-                    .balanceCents(0)
                     .build();
             tutorProfileRepository.save(profile);
         }
@@ -93,15 +95,71 @@ public class AuthService {
         String link = apiBaseUrl + "/api/v1/auth/confirm?token=" + tokenUuid;
         notificationService.sendAccountVerification(savedUser.getEmail(), savedUser.getName(), link);
         
-        log.info("📧 [AUTH] Token Redis criado: {}. Email enviado para: {}", redisKey, savedUser.getEmail());
+        log.info("📧 [AUTH] Signup realizado. Token Redis: {}. Email: {}", redisKey, savedUser.getEmail());
         
-        var jwtToken = jwtService.generateToken(savedUser);
+        var accessToken = jwtService.generateToken(savedUser);
+        var refreshToken = jwtService.generateRefreshToken(savedUser);
 
         return AuthResponse.builder()
-                .token(jwtToken)
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
                 .userId(savedUser.getId())
                 .name(savedUser.getName())
                 .role(savedUser.getRole().name())
+                .build();
+    }
+
+    /**
+     * Autentica as credenciais e retorna o par de Tokens (Access + Refresh).
+     */
+    public AuthResponse login(LoginRequest request) {
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+        );
+
+        var user = userRepository.findByEmail(request.getEmail())
+                .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado."));
+
+        var accessToken = jwtService.generateToken(user);
+        var refreshToken = jwtService.generateRefreshToken(user);
+
+        return AuthResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .userId(user.getId())
+                .name(user.getName())
+                .role(user.getRole().name())
+                .build();
+    }
+
+    /**
+     * Renova o Access Token utilizando um Refresh Token válido.
+     * Se o Refresh Token estiver expirado ou inválido, lança exceção forçando novo login.
+     */
+    public AuthResponse refreshToken(RefreshTokenRequest request) {
+        String requestRefreshToken = request.getRefreshToken();
+        
+        String userEmail = jwtService.extractUsername(requestRefreshToken);
+
+        if (userEmail == null) {
+             throw new IllegalArgumentException("Token inválido.");
+        }
+
+        var user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado."));
+
+        if (!jwtService.isTokenValid(requestRefreshToken, user)) {
+            throw new IllegalArgumentException("Refresh Token expirado ou inválido. Faça login novamente.");
+        }
+
+        String newAccessToken = jwtService.generateToken(user);
+
+        return AuthResponse.builder()
+                .accessToken(newAccessToken)
+                .refreshToken(requestRefreshToken)
+                .userId(user.getId())
+                .name(user.getName())
+                .role(user.getRole().name())
                 .build();
     }
 
@@ -115,16 +173,16 @@ public class AuthService {
         String userIdStr = (String) redisTemplate.opsForValue().get(redisKey);
 
         if (userIdStr == null) {
-            throw new IllegalStateException("Link inválido ou expirado. Solicite um novo envio.");
+            throw new IllegalArgumentException("Link de confirmação inválido ou expirado.");
         }
 
         UUID userId = UUID.fromString(userIdStr);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalStateException("Usuário não encontrado."));
+                .orElseThrow(() -> new IllegalArgumentException("Usuário vinculado ao token não encontrado."));
 
         if (user.isEmailVerified()) {
             redisTemplate.delete(redisKey);
-            return "Email já confirmado anteriormente.";
+            return "Email já foi confirmado anteriormente.";
         }
 
         user.setEmailVerified(true);
@@ -132,38 +190,16 @@ public class AuthService {
 
         redisTemplate.delete(redisKey);
 
-        return "Email confirmado com sucesso! Você já pode aproveitar todos os recursos.";
-    }
-
-    /**
-     * Autentica as credenciais e retorna um Token JWT.
-     * Delega a validação de senha para o Spring Security (AuthenticationManager).
-     */
-    public AuthResponse login(LoginRequest request) {
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
-
-        var user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado"));
-
-        var jwtToken = jwtService.generateToken(user);
-
-        return AuthResponse.builder()
-                .token(jwtToken)
-                .userId(user.getId())
-                .name(user.getName())
-                .role(user.getRole().name())
-                .build();
+        return "Email confirmado com sucesso! Sua conta está ativa.";
     }
 
     /**
      * Inicia o fluxo de "Esqueci minha senha".
-     * Gera um token de curta duração (30min) no Redis e envia por e-mail.
      */
     @Transactional
     public void forgotPassword(String email) {
         var userOptional = userRepository.findByEmail(email);
+        
         if (userOptional.isEmpty()) {
             log.warn("Tentativa de reset de senha para email inexistente: {}", email);
             return; 
@@ -179,11 +215,11 @@ public class AuthService {
         
         notificationService.sendPasswordReset(user.getEmail(), user.getName(), link);
         
-        log.info("🔑 [RECUPERAÇÃO] Token Redis criado: {}. Email enviado.", redisKey);
+        log.info("🔑 [RECUPERAÇÃO] Token enviado para: {}", user.getEmail());
     }
 
     /**
-     * Finaliza o fluxo de recuperação, trocando a senha efetivamente.
+     * Finaliza o fluxo de recuperação. Valida a nova senha antes de salvar.
      */
     @Transactional
     public void resetPassword(String token, String newPassword) {
@@ -192,18 +228,29 @@ public class AuthService {
         String userIdStr = (String) redisTemplate.opsForValue().get(redisKey);
 
         if (userIdStr == null) {
-            throw new IllegalStateException("Link de recuperação expirado ou inválido.");
+            throw new IllegalArgumentException("Link de recuperação expirado ou inválido.");
         }
         
+        validateStrongPassword(newPassword);
+
         UUID userId = UUID.fromString(userIdStr);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalStateException("Usuário não encontrado"));
+                .orElseThrow(() -> new IllegalStateException("Usuário não encontrado no sistema."));
 
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
 
         redisTemplate.delete(redisKey);
 
-        log.info("✅ Senha alterada via Redis Token para o usuário: {}", user.getEmail());
+        log.info("✅ Senha alterada com sucesso para o usuário: {}", user.getId());
+    }
+
+    private void validateStrongPassword(String password) {
+        if (password == null || !PATTERN.matcher(password).matches()) {
+            throw new IllegalArgumentException(
+                "A senha deve conter pelo menos 8 caracteres, incluindo uma letra maiúscula, " +
+                "uma minúscula, um número e um caractere especial (@#$%^&+=!_)."
+            );
+        }
     }
 }

@@ -8,7 +8,6 @@ import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +24,11 @@ public class BookingCleanupService {
     private final AvailabilitySlotRepository slotRepository;
     private final NotificationService notificationService;
 
-    @Scheduled(fixedRate = 300000)
+    /**
+     * Roda a cada 5 minutos.
+     * Cancela reservas que ficaram PENDING_PAYMENT por mais de 15 minutos.
+     */
+    @Scheduled(fixedRate = 300000) 
     @Transactional
     public void releaseExpiredBookings() {
         LocalDateTime expirationTime = LocalDateTime.now().minusMinutes(15);
@@ -36,27 +39,33 @@ public class BookingCleanupService {
 
         if (expiredBookings.isEmpty()) return;
 
-        log.info("🧹 [CLEANUP] Iniciando limpeza: Cancelando {} reservas expiradas.", expiredBookings.size());
+        log.info("🧹 [CLEANUP] Encontradas {} reservas expiradas para limpeza.", expiredBookings.size());
 
         for (Booking booking : expiredBookings) {
-            log.debug("🗑️ Cancelando reserva expirada ID: {}", booking.getId());
-            
-            try {
-                notificationService.sendBookingCancellation(
-                    booking.getStudent().getEmail(),
-                    booking.getStudent().getName()
-                );
-            } catch (Exception e) {
-                log.error("🔥 Falha ao enviar email de cancelamento para ID: {}", booking.getId(), e);
-            }
+            cancelBooking(booking);
+        }
+    }
 
-            booking.setStatus(BookingStatus.CANCELED_BY_SYSTEM);
-            
-            AvailabilitySlot slot = booking.getSlot();
+    private void cancelBooking(Booking booking) {
+        log.info("🚫 Cancelando reserva expirada ID: {}", booking.getId());
+        
+        booking.setStatus(BookingStatus.CANCELED_BY_SYSTEM);
+        
+        AvailabilitySlot slot = booking.getSlot();
+        if (slot != null) {
             slot.setBooked(false);
-            
             slotRepository.save(slot);
         }
-        bookingRepository.saveAll(expiredBookings);
+        
+        bookingRepository.save(booking);
+
+        try {
+            notificationService.sendBookingCancellation(
+                booking.getStudent().getEmail(),
+                booking.getStudent().getName()
+            );
+        } catch (Exception e) {
+            log.error("⚠️ Erro ao notificar cancelamento para booking {}: {}", booking.getId(), e.getMessage());
+        }
     }
 }

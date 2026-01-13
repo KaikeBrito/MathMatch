@@ -26,22 +26,32 @@ public class ChatService {
     private final ChatRepository chatRepository;
     private final BookingRepository bookingRepository; 
 
+    /**
+     * Salva a mensagem e limpa o cache da conversa específica.
+     * A chave do cache é gerada combinando os HashCodes dos IDs, garantindo que
+     * a conversa "A -> B" e "B -> A" compartilhem o mesmo cache.
+     */
     @Transactional
-    @CacheEvict(value = "chat-history", key = "T(java.lang.Math).min(#dto.senderId.hashCode(), #dto.recipientId.hashCode()) + '-' + T(java.lang.Math).max(#dto.senderId.hashCode(), #dto.recipientId.hashCode())")
-    public ChatMessage saveMessage(ChatMessageDTO dto) {
-        if (dto.getSenderId().equals(dto.getRecipientId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não pode enviar para si mesmo.");
-        }
-
-        boolean hasConnection = bookingRepository.existsByStudentAndTutor(dto.getSenderId(), dto.getRecipientId()) 
-                             || bookingRepository.existsByStudentAndTutor(dto.getRecipientId(), dto.getSenderId());
+    @CacheEvict(
+        value = "chat-history", 
+        key = "T(java.lang.Math).min(#currentUser.hashCode(), #dto.recipientId.hashCode()) + '-' + T(java.lang.Math).max(#currentUser.hashCode(), #dto.recipientId.hashCode())"
+    )
+    public ChatMessage saveMessage(UUID currentUser, ChatMessageDTO dto) {
         
-        if (!hasConnection) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chat permitido apenas com booking ativo.");
+        if (currentUser.equals(dto.getRecipientId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é possível enviar mensagens para si mesmo.");
         }
 
+        boolean allowed = bookingRepository.hasActiveInteraction(currentUser, dto.getRecipientId());
+        
+        if (!allowed) {
+            log.warn("⛔ Tentativa de chat sem booking válido. User: {} -> Target: {}", currentUser, dto.getRecipientId());
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, 
+                "O chat só está disponível para usuários com agendamentos ativos ou recentes.");
+        }
+        
         ChatMessage message = ChatMessage.builder()
-                .senderId(dto.getSenderId())
+                .senderId(currentUser) 
                 .recipientId(dto.getRecipientId())
                 .content(dto.getContent())
                 .sentAt(LocalDateTime.now())
@@ -51,6 +61,10 @@ public class ChatService {
         return chatRepository.save(message);
     }
 
+    /**
+     * Recupera histórico com Cache.
+     * Cacheia apenas a primeira página (pageNumber == 0) para performance instantânea ao abrir o chat.
+     */
     @Transactional(readOnly = true)
     @Cacheable(
         value = "chat-history", 
@@ -61,8 +75,14 @@ public class ChatService {
         return chatRepository.findChatHistory(requestingUser, otherUserId, pageable);
     }
 
+    /**
+     * Marca mensagens como lidas e invalida o cache para refletir a mudança de status.
+     */
     @Transactional
-    @CacheEvict(value = "chat-history", allEntries = true) 
+    @CacheEvict(
+        value = "chat-history", 
+        key = "T(java.lang.Math).min(#readerId.hashCode(), #senderId.hashCode()) + '-' + T(java.lang.Math).max(#readerId.hashCode(), #senderId.hashCode())"
+    ) 
     public void markMessagesAsRead(UUID readerId, UUID senderId) {
         chatRepository.markAsRead(readerId, senderId);
     }

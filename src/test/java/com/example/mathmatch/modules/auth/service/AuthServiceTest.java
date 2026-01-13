@@ -29,6 +29,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.example.mathmatch.modules.auth.dto.AuthResponse;
+import com.example.mathmatch.modules.auth.dto.LoginRequest;
+import com.example.mathmatch.modules.auth.dto.RefreshTokenRequest;
 import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
@@ -62,18 +64,21 @@ class AuthServiceTest {
     @Test
     @DisplayName("Signup: Deve salvar usuário, salvar token no Redis e enviar email")
     void shouldRegisterUserSuccessfully() {
-        SignupRequest request = new SignupRequest("John Doe", "john@mail.com", "123456", Role.STUDENT);
+        SignupRequest request = new SignupRequest("John Doe", "john@mail.com", "Calado123!", Role.STUDENT);
         User savedUser = User.builder().id(UUID.randomUUID()).name("John Doe").email("john@mail.com").role(Role.STUDENT).build();
 
         when(userRepository.existsByEmail(request.getEmail())).thenReturn(false);
         when(passwordEncoder.encode(request.getPassword())).thenReturn("encodedPass");
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
-        when(jwtService.generateToken(savedUser)).thenReturn("jwt-token");
+        
+        when(jwtService.generateToken(savedUser)).thenReturn("access-token");
+        when(jwtService.generateRefreshToken(savedUser)).thenReturn("refresh-token");
 
         AuthResponse response = authService.signup(request);
 
         assertNotNull(response);
-        assertEquals("jwt-token", response.getToken());
+        assertEquals("access-token", response.getAccessToken());
+        assertEquals("refresh-token", response.getRefreshToken());
 
         verify(valueOperations, times(1)).set(
             anyString(), 
@@ -82,6 +87,40 @@ class AuthServiceTest {
         );
         
         verify(notificationService).sendAccountVerification(eq("john@mail.com"), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Login: Deve autenticar e retornar tokens")
+    void shouldLoginSuccessfully() {
+        LoginRequest request = new LoginRequest("john@mail.com", "password");
+        User user = User.builder().id(UUID.randomUUID()).email("john@mail.com").role(Role.STUDENT).name("John").build();
+
+        when(userRepository.findByEmail(request.getEmail())).thenReturn(Optional.of(user));
+        when(jwtService.generateToken(user)).thenReturn("access-token");
+        when(jwtService.generateRefreshToken(user)).thenReturn("refresh-token");
+
+        AuthResponse response = authService.login(request);
+
+        assertNotNull(response);
+        assertEquals("access-token", response.getAccessToken());
+        verify(authenticationManager).authenticate(any());
+    }
+
+    @Test
+    @DisplayName("RefreshToken: Deve gerar novo access token se refresh for válido")
+    void shouldRefreshTokenSuccessfully() {
+        RefreshTokenRequest request = new RefreshTokenRequest("valid-refresh-token");
+        User user = User.builder().id(UUID.randomUUID()).email("john@mail.com").role(Role.STUDENT).name("John").build();
+
+        when(jwtService.extractUsername(request.getRefreshToken())).thenReturn("john@mail.com");
+        when(userRepository.findByEmail("john@mail.com")).thenReturn(Optional.of(user));
+        when(jwtService.isTokenValid(request.getRefreshToken(), user)).thenReturn(true);
+        when(jwtService.generateToken(user)).thenReturn("new-access-token");
+
+        AuthResponse response = authService.refreshToken(request);
+
+        assertEquals("new-access-token", response.getAccessToken());
+        assertEquals("valid-refresh-token", response.getRefreshToken());
     }
 
     @Test
@@ -97,7 +136,7 @@ class AuthServiceTest {
 
         String result = authService.confirmToken(token);
 
-        assertEquals("Email confirmado com sucesso! Você já pode aproveitar todos os recursos.", result);
+        assertEquals("Email confirmado com sucesso! Sua conta está ativa.", result);
         verify(userRepository).save(user); 
         verify(redisTemplate).delete(redisKey);
     }
@@ -108,7 +147,7 @@ class AuthServiceTest {
         String token = "expired-token";
         when(valueOperations.get("auth:confirm:" + token)).thenReturn(null);
 
-        assertThrows(IllegalStateException.class, () -> authService.confirmToken(token));
+        assertThrows(IllegalArgumentException.class, () -> authService.confirmToken(token));
         verify(userRepository, never()).save(any());
     }
 

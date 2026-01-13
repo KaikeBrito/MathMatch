@@ -1,12 +1,28 @@
 package com.example.mathmatch.modules.tutor.model;
 
-import com.example.mathmatch.modules.auth.model.User;
-import jakarta.persistence.*;
-import lombok.*;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+
+import com.example.mathmatch.modules.auth.model.User;
+import com.example.mathmatch.modules.payment.model.Wallet;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "tutor_profiles")
@@ -35,17 +51,16 @@ public class TutorProfile {
     @Column(name = "average_rating")
     @Builder.Default
     private Double averageRating = 0.0;
-
-    @Column(name = "balance_cents", nullable = false)
-    @Builder.Default
-    private Integer balanceCents = 0;
-    		
+    	
     @Column(name = "review_count")
     @Builder.Default
     private Integer reviewCount = 0;
     
     @Column(name = "photo_url")
     private String photoUrl;
+    
+    @OneToOne(mappedBy = "tutor", fetch = FetchType.LAZY)
+    private Wallet wallet;
     
     @Builder.Default
     private boolean verified = false;

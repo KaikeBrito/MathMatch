@@ -7,6 +7,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -20,10 +21,21 @@ import java.time.Duration;
 @EnableCaching
 public class RedisConfig {
 
-    /**
-     * Configura o RedisTemplate para serializar objetos como JSON.
-     * Útil quando você injeta o RedisTemplate manualmente no código.
-     */
+   
+    private ObjectMapper objectMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        
+        mapper.registerModule(new JavaTimeModule());
+        
+        mapper.activateDefaultTyping(
+                LaissezFaireSubTypeValidator.instance, 
+                ObjectMapper.DefaultTyping.NON_FINAL, 
+                JsonTypeInfo.As.PROPERTY
+        );
+        
+        return mapper;
+    }
+
     @Bean
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
         RedisTemplate<String, Object> template = new RedisTemplate<>();
@@ -43,10 +55,6 @@ public class RedisConfig {
         return template;
     }
 
-    /**
-     * Configura o comportamento do @Cacheable.
-     * Define o TTL padrão e força a serialização em JSON.
-     */
     @Bean
     public RedisCacheConfiguration cacheConfiguration() {
         return RedisCacheConfiguration.defaultCacheConfig()
@@ -54,23 +62,5 @@ public class RedisConfig {
                 .disableCachingNullValues()
                 .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer(objectMapper())));
-    }
-
-    /**
-     * Configuração personalizada do ObjectMapper (Jackson).
-     * Essencial para lidar com LocalDateTime (Java 8 Dates) e Polymorphism.
-     */
-    private ObjectMapper objectMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        
-        mapper.registerModule(new JavaTimeModule());
-        
-        mapper.activateDefaultTyping(
-                LaissezFaireSubTypeValidator.instance, 
-                ObjectMapper.DefaultTyping.NON_FINAL, 
-                JsonTypeInfo.As.PROPERTY
-        );
-        
-        return mapper;
     }
 }

@@ -50,7 +50,7 @@ services:
       dockerfile: Dockerfile
     restart: on-failure
     ports:
-      - "${SERVER_PORT}:8080"
+      - "8089:8080"
     volumes:
       # SOLUÇÃO DO ERRO DE PERMISSÃO/DIRETÓRIO:
       # Mapeia a pasta 'uploads' do seu projeto para dentro do container
