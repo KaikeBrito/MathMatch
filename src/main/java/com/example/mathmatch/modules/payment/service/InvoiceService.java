@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class InvoiceService {
 
     private final InvoiceRepository invoiceRepository;
-    private final InvoiceGateway invoiceGateway; // Mock por enquanto
+    private final InvoiceGateway invoiceGateway;
 
     /**
      * Gera a nota fiscal da TAXA DA PLATAFORMA (Nossa receita).
@@ -41,7 +41,7 @@ public class InvoiceService {
             
             invoice.setExternalInvoiceNumber(externalRef);
             invoice.setStatus(InvoiceStatus.ISSUED);
-            invoice.setPdfUrl("https://nfe.prefeitura.sp.gov.br/pdf/" + externalRef); // Mock URL
+            invoice.setPdfUrl("https://nfe.prefeitura.sp.gov.br/pdf/" + externalRef);
             
             invoiceRepository.save(invoice);
             log.info("✅ NF emitida com sucesso! Ref: {}", externalRef);

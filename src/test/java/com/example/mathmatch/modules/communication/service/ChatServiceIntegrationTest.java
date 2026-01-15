@@ -8,9 +8,6 @@ import static org.mockito.Mockito.mock;
 
 import java.time.LocalDateTime;
 
-import jakarta.mail.internet.MimeMessage;
-
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,10 +18,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.redis.connection.RedisConnectionFactory; 
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean; 
+import org.springframework.transaction.annotation.Transactional; 
 import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -41,15 +41,19 @@ import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
 import com.example.mathmatch.modules.communication.model.ChatMessage;
 import com.example.mathmatch.modules.communication.repository.ChatRepository;
+import com.example.mathmatch.modules.payment.gateway.InvoiceGateway;
+import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import jakarta.mail.internet.MimeMessage;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Testcontainers
+@Transactional 
 class ChatServiceIntegrationTest {
 
     @Container
@@ -58,6 +62,12 @@ class ChatServiceIntegrationTest {
     @Container
     static GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:7-alpine"))
             .withExposedPorts(6379);
+
+    @MockitoBean 
+    private PaymentGateway paymentGateway;
+    
+    @MockitoBean 
+    private InvoiceGateway invoiceGateway;
 
     @TestConfiguration
     static class TestConfig {
@@ -100,12 +110,27 @@ class ChatServiceIntegrationTest {
         registry.add("spring.mail.port", () -> "587");
     }
 
-    @Autowired private ChatService chatService;
-    @Autowired private UserRepository userRepository;
-    @Autowired private TutorProfileRepository tutorProfileRepository;
-    @Autowired private AvailabilitySlotRepository availabilitySlotRepository;
-    @Autowired private BookingRepository bookingRepository;
-    @Autowired private ChatRepository chatRepository;
+
+    @Autowired 
+    private ChatService chatService;
+    
+    @Autowired 
+    private UserRepository userRepository;
+    
+    @Autowired 
+    private TutorProfileRepository tutorProfileRepository;
+    
+    @Autowired 
+    private AvailabilitySlotRepository availabilitySlotRepository;
+    
+    @Autowired 
+    private BookingRepository bookingRepository;
+    
+    @Autowired 
+    private ChatRepository chatRepository;
+    
+    @Autowired 
+    private RedisConnectionFactory redisConnectionFactory;
 
     private User studentUser;
     private User tutorUser;
@@ -113,7 +138,7 @@ class ChatServiceIntegrationTest {
 
     @BeforeEach
     void setup() {
-        cleanDb();
+        cleanDb(); // Limpa tudo antes de começar
 
         studentUser = userRepository.save(User.builder()
                 .name("Aluno Chat")
@@ -166,6 +191,12 @@ class ChatServiceIntegrationTest {
     }
     
     private void cleanDb() {
+        try {
+            if (!redisConnectionFactory.getConnection().isClosed()) {
+                redisConnectionFactory.getConnection().serverCommands().flushAll();
+            }
+        } catch (Exception e) {}
+
         chatRepository.deleteAll();
         bookingRepository.deleteAll();
         availabilitySlotRepository.deleteAll();
@@ -182,6 +213,7 @@ class ChatServiceIntegrationTest {
 
         assertNotNull(savedMsg.getId());
         assertEquals("Oi, vamos ter aula?", savedMsg.getContent());
+        assertEquals(studentUser.getId(), savedMsg.getSender().getId()); 
 
         Page<ChatMessage> history = chatService.getChatHistory(tutorUser.getId(), studentUser.getId(), PageRequest.of(0, 10));
         
