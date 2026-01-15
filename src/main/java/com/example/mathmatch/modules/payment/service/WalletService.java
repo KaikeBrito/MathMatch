@@ -1,20 +1,9 @@
 package com.example.mathmatch.modules.payment.service;
 
-import com.example.mathmatch.modules.payment.dto.BankAccountDTO;
-import com.example.mathmatch.modules.payment.dto.WalletSummaryDTO;
-import com.example.mathmatch.modules.payment.dto.WithdrawRequestDTO;
-import com.example.mathmatch.modules.payment.enums.TransactionStatus;
-import com.example.mathmatch.modules.payment.enums.TransactionType;
-import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
-import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
-import com.example.mathmatch.modules.payment.model.*;
-import com.example.mathmatch.modules.payment.repository.BankAccountRepository;
-import com.example.mathmatch.modules.payment.repository.WalletRepository;
-import com.example.mathmatch.modules.payment.repository.WalletTransactionRepository;
-import com.example.mathmatch.modules.tutor.model.TutorProfile;
-import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -23,7 +12,24 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.UUID;
+import com.example.mathmatch.modules.payment.dto.BankAccountDTO;
+import com.example.mathmatch.modules.payment.dto.WalletSummaryDTO;
+import com.example.mathmatch.modules.payment.dto.WithdrawRequestDTO;
+import com.example.mathmatch.modules.payment.enums.TransactionStatus;
+import com.example.mathmatch.modules.payment.enums.TransactionType;
+import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
+import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
+import com.example.mathmatch.modules.payment.model.BankAccount;
+import com.example.mathmatch.modules.payment.model.Wallet;
+import com.example.mathmatch.modules.payment.model.WalletTransaction;
+import com.example.mathmatch.modules.payment.repository.BankAccountRepository;
+import com.example.mathmatch.modules.payment.repository.WalletRepository;
+import com.example.mathmatch.modules.payment.repository.WalletTransactionRepository;
+import com.example.mathmatch.modules.tutor.model.TutorProfile;
+import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +42,10 @@ public class WalletService {
     private final WalletTransactionRepository transactionRepository;
     private final PaymentGateway paymentGateway;
 
+    @Autowired
+    @Lazy
+    private WalletService walletService;
+    
     @Transactional(readOnly = true)
     public WalletSummaryDTO getWalletSummary(UUID tutorId) {
         Wallet wallet = walletRepository.findByTutorId(tutorId)
@@ -78,17 +88,20 @@ public class WalletService {
     }
 
     public void requestWithdraw(UUID tutorId, WithdrawRequestDTO request) {
-        WalletTransaction transaction = initiateWithdrawTransaction(tutorId, request);
+        WalletTransaction transaction = walletService.initiateWithdrawTransaction(tutorId, request);
 
         try {
-            paymentGateway.transferFunds(transaction.getTutor().getWallet().getGatewayAccountId(), request.amountCents());
+        	Wallet wallet = walletRepository.findByTutorId(tutorId)
+                    .orElseThrow(() -> new IllegalStateException("Carteira não encontrada após início do saque"));
+        	
+            paymentGateway.transferFunds(wallet.getGatewayAccountId(), request.amountCents());
 
-            finalizeWithdrawTransaction(transaction.getId(), TransactionStatus.COMPLETED);
+            walletService.finalizeWithdrawTransaction(transaction.getId(), TransactionStatus.COMPLETED);
             log.info("💸 Saque realizado com sucesso: ID {}", transaction.getId());
 
         } catch (Exception e) {
             log.error("❌ Falha no saque ID {}: {}. Iniciando estorno.", transaction.getId(), e.getMessage());
-            finalizeWithdrawTransaction(transaction.getId(), TransactionStatus.FAILED);
+            walletService.finalizeWithdrawTransaction(transaction.getId(), TransactionStatus.FAILED);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Erro no processamento bancário. O valor foi estornado.");
         }
     }

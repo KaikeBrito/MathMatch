@@ -25,6 +25,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.mathmatch.modules.auth.model.User;
+import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
 import com.example.mathmatch.modules.communication.model.ChatMessage;
@@ -42,15 +44,23 @@ class ChatServiceTest {
     @Mock
     private BookingRepository bookingRepository;
 
+    @Mock // Mock do UserRepository é necessário agora
+    private UserRepository userRepository;
+    
     @Test
     @DisplayName("Deve salvar mensagem com sucesso quando houver booking ativo")
     void shouldSaveMessageSuccessfully() {
-        UUID currentUser = UUID.randomUUID();
+    	UUID currentUserId = UUID.randomUUID();
         UUID recipientId = UUID.randomUUID();
-        ChatMessageDTO dto = new ChatMessageDTO(currentUser, recipientId, "Olá, tutor!");
+        ChatMessageDTO dto = new ChatMessageDTO(currentUserId, recipientId, "Olá, tutor!");
 
-        // Mock para validar se há interação ativa
-        when(bookingRepository.hasActiveInteraction(currentUser, recipientId)).thenReturn(true);
+        User currentUser = User.builder().id(currentUserId).build();
+        User recipientUser = User.builder().id(recipientId).build();
+
+        when(userRepository.getReferenceById(currentUserId)).thenReturn(currentUser);
+        when(userRepository.getReferenceById(recipientId)).thenReturn(recipientUser);
+
+        when(bookingRepository.hasActiveInteraction(currentUserId, recipientId)).thenReturn(true);
         
         when(chatRepository.save(any(ChatMessage.class))).thenAnswer(invocation -> {
             ChatMessage msg = invocation.getArgument(0);
@@ -59,12 +69,13 @@ class ChatServiceTest {
             return msg;
         });
 
-        ChatMessage result = chatService.saveMessage(currentUser, dto);
+        ChatMessage result = chatService.saveMessage(currentUserId, dto);
 
         assertNotNull(result);
         assertNotNull(result.getId());
         assertEquals("Olá, tutor!", result.getContent());
-        assertEquals(currentUser, result.getSenderId());
+        assertEquals(currentUser, result.getSender()); 
+        assertEquals(currentUserId, result.getSender().getId());
         
         verify(chatRepository).save(any(ChatMessage.class));
     }

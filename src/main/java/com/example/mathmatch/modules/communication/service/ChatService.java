@@ -1,11 +1,8 @@
 package com.example.mathmatch.modules.communication.service;
 
-import com.example.mathmatch.modules.booking.repository.BookingRepository;
-import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
-import com.example.mathmatch.modules.communication.model.ChatMessage;
-import com.example.mathmatch.modules.communication.repository.ChatRepository;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -15,8 +12,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
-import java.util.UUID;
+import com.example.mathmatch.modules.auth.model.User;
+import com.example.mathmatch.modules.auth.repository.UserRepository;
+import com.example.mathmatch.modules.booking.repository.BookingRepository;
+import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
+import com.example.mathmatch.modules.communication.model.ChatMessage;
+import com.example.mathmatch.modules.communication.repository.ChatRepository;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
@@ -25,7 +29,7 @@ public class ChatService {
 
     private final ChatRepository chatRepository;
     private final BookingRepository bookingRepository; 
-
+    private final UserRepository userRepository;
     /**
      * Salva a mensagem e limpa o cache da conversa específica.
      * A chave do cache é gerada combinando os HashCodes dos IDs, garantindo que
@@ -38,6 +42,9 @@ public class ChatService {
     )
     public ChatMessage saveMessage(UUID currentUser, ChatMessageDTO dto) {
         
+    	User senderRef = userRepository.getReferenceById(currentUser);
+    	User recipientRef = userRepository.getReferenceById(dto.getRecipientId());
+    	
         if (currentUser.equals(dto.getRecipientId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é possível enviar mensagens para si mesmo.");
         }
@@ -51,8 +58,8 @@ public class ChatService {
         }
         
         ChatMessage message = ChatMessage.builder()
-                .senderId(currentUser) 
-                .recipientId(dto.getRecipientId())
+        		.sender(senderRef) 
+                .recipient(recipientRef)
                 .content(dto.getContent())
                 .sentAt(LocalDateTime.now())
                 .isRead(false)

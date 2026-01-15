@@ -1,6 +1,7 @@
 package com.example.mathmatch.modules.communication.controller;
 
 import com.example.mathmatch.modules.auth.model.User;
+import com.example.mathmatch.modules.auth.utils.AuthHelper;
 import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
 import com.example.mathmatch.modules.communication.model.ChatMessage;
 import com.example.mathmatch.modules.communication.service.ChatService;
@@ -30,7 +31,7 @@ public class ChatController {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatService chatService;
-
+    private final AuthHelper authHelper;
     /**
      * Endpoint REST para envio de mensagem (Fallback e Documentação).
      * URL: POST /api/v1/messages
@@ -40,18 +41,18 @@ public class ChatController {
             @RequestBody @Valid ChatMessageDTO chatMessageDTO,
             Authentication authentication
     ) {
-        User currentUser = (User) authentication.getPrincipal();
-        
+    	User currentUser = authHelper.extractUser(authentication);
+    	
         ChatMessage savedMsg = chatService.saveMessage(currentUser.getId(), chatMessageDTO);
 
         messagingTemplate.convertAndSendToUser(
-                savedMsg.getRecipientId().toString(), 
+                savedMsg.getRecipient().toString(), 
                 "/queue/messages",                      
                 savedMsg                               
         );
         
         messagingTemplate.convertAndSendToUser(
-                savedMsg.getSenderId().toString(), 
+                savedMsg.getSender().toString(), 
                 "/queue/messages",                      
                 savedMsg                               
         );
@@ -72,16 +73,14 @@ public class ChatController {
 
         ChatMessage savedMsg = chatService.saveMessage(senderId, chatMessageDTO);
 
-        // Envia para o Destinatário
         messagingTemplate.convertAndSendToUser(
-                savedMsg.getRecipientId().toString(), 
+                savedMsg.getRecipient().toString(), 
                 "/queue/messages",                    
                 savedMsg                              
         );
 
-        // Envia confirmação/sync para o Remetente
         messagingTemplate.convertAndSendToUser(
-                savedMsg.getSenderId().toString(),
+                savedMsg.getSender().toString(),
                 "/queue/messages",
                 savedMsg
         );
@@ -100,7 +99,6 @@ public class ChatController {
     ) {
         User currentUser = (User) authentication.getPrincipal();
         
-        // Ordenação por data de envio, do mais recente para o mais antigo (DESC)
         Pageable pageable = PageRequest.of(page, size, Sort.by("sentAt").descending());
         
         return ResponseEntity.ok(
