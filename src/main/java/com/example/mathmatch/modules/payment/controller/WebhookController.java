@@ -26,8 +26,8 @@ public class WebhookController {
      */
     @PostMapping("/payment")
     public ResponseEntity<Void> handlePaymentWebhook(
-            @RequestHeader(value = "X-Webhook-Signature", required = false) String signature,
-            @RequestBody String rawPayload
+    		@RequestHeader(value = "asaas-request-signature", required = false) String signature,
+    		@RequestBody String rawPayload
     ) {
         try {
             JsonNode rootNode = objectMapper.readTree(rawPayload);
