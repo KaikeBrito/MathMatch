@@ -1,32 +1,33 @@
 package com.example.mathmatch.modules.auth.dto;
 
+import java.time.LocalDate;
 import com.example.mathmatch.modules.auth.model.Role;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
+import jakarta.validation.constraints.*;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 
-@Data
 @Builder
-@AllArgsConstructor
-@NoArgsConstructor
-public class SignupRequest {
-
+public record SignupRequest(
     @NotBlank(message = "O nome é obrigatório")
-    private String name;
+    String name,
 
     @NotBlank(message = "O email é obrigatório")
     @Email(message = "Formato de email inválido")
-    private String email;
+    String email,
 
     @NotBlank(message = "A senha é obrigatória")
     @Size(min = 6, message = "A senha deve ter no mínimo 6 caracteres")
-    private String password;
+    String password,
 
-    @NotNull(message = "O tipo de usuário é obrigatório (STUDENT ou TUTOR)")
-    private Role role;
-}
+    @NotNull(message = "O tipo de usuário é obrigatório")
+    Role role,
+    
+    @NotBlank(message = "CPF é obrigatório")
+    @Pattern(regexp = "\\d{11}|\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}", message = "Formato de CPF inválido")
+    String cpf,
+
+    @NotBlank(message = "Telefone é obrigatório")
+    String phone,
+
+    @NotNull(message = "Data de nascimento é obrigatória")
+    LocalDate birthDate
+) {}

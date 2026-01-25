@@ -59,12 +59,13 @@ public class WebhookController {
 
             log.info("🔔 [WEBHOOK] Evento: {} | Ref: {} | Acc: {}", eventType, externalReference, accountId);
 
-            WebhookEvent event = new WebhookEvent();
-            event.setId(eventId);
-            event.setEventType(eventType);
-            event.setExternalId(externalReference);
-            event.setAccountId(accountId);          
-            event.setPayloadStatus(payloadStatus);  
+            WebhookEvent event = WebhookEvent.builder()
+	            .id(eventId)
+	            .eventType(eventType)
+	            .externalId(externalReference)
+	            .accountId(accountId)
+	            .payloadStatus(payloadStatus)
+	            .build(); 
             
             paymentService.processWebhook(event, signature, rawPayload);
 

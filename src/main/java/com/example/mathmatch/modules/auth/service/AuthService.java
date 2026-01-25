@@ -62,24 +62,24 @@ public class AuthService {
     @Transactional
     public AuthResponse signup(SignupRequest request) {
 
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmail(request.email())) {
             throw new IllegalArgumentException("Email já cadastrado na plataforma."); 
         }
 
-        validateStrongPassword(request.getPassword());
+        validateStrongPassword(request.password());
 
         var user = User.builder()
-                .name(request.getName())
-                .email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword()))
-                .role(request.getRole())
+                .name(request.name())
+                .email(request.email())
+                .password(passwordEncoder.encode(request.password()))
+                .role(request.role())
                 .active(true)
                 .isEmailVerified(false)
                 .build();
 
         var savedUser = userRepository.save(user);
 
-        if (request.getRole() == Role.TUTOR) {
+        if (request.role() == Role.TUTOR) {
             TutorProfile profile = TutorProfile.builder()
                     .user(savedUser)
                     .verified(false)
@@ -114,20 +114,20 @@ public class AuthService {
      */
     public AuthResponse login(LoginRequest request) {
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                new UsernamePasswordAuthenticationToken(request.email(), request.password())
         );
 
-        var user = userRepository.findByEmail(request.getEmail())
+        var user = userRepository.findByEmail(request.email())
                 .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado."));
-
+        
         var accessToken = jwtService.generateToken(user);
         var refreshToken = jwtService.generateRefreshToken(user);
 
         return AuthResponse.builder()
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)
-                .userId(user.getId())
-                .name(user.getName())
+                .userId(user.getId())      
+                .name(user.getName())    
                 .role(user.getRole().name())
                 .build();
     }
@@ -137,7 +137,7 @@ public class AuthService {
      * Se o Refresh Token estiver expirado ou inválido, lança exceção forçando novo login.
      */
     public AuthResponse refreshToken(RefreshTokenRequest request) {
-        String requestRefreshToken = request.getRefreshToken();
+        String requestRefreshToken = request.refreshToken();
         
         String userEmail = jwtService.extractUsername(requestRefreshToken);
 

@@ -41,7 +41,7 @@ public class BookingService {
     @CacheEvict(value = "tutor-slots", key = "#request.tutorId")
     public BookingResponseDTO createBooking(UUID studentId, CreateBookingDTO request) {
         
-        AvailabilitySlot slot = slotRepository.findById(request.getSlotId())
+        AvailabilitySlot slot = slotRepository.findById(request.slotId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Horário não encontrado"));
 
         User student = userRepository.findById(studentId)

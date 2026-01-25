@@ -16,7 +16,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -36,7 +35,10 @@ import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
+import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
+import com.example.mathmatch.modules.payment.gateway.InvoiceGateway;
+import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.Wallet;
 import com.example.mathmatch.modules.payment.repository.WalletRepository;
 import com.example.mathmatch.modules.review.dto.CreateReviewDTO;
@@ -44,7 +46,6 @@ import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.mail.internet.MimeMessage;
 import jakarta.persistence.EntityManager;
@@ -76,7 +77,6 @@ class ReviewServiceIntegrationTest {
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
-        // Infra
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
@@ -85,24 +85,19 @@ class ReviewServiceIntegrationTest {
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
         registry.add("spring.jpa.properties.hibernate.dialect", () -> "org.hibernate.dialect.PostgreSQLDialect");
         
-        // App Core
         registry.add("application.api.base-url", () -> "http://localhost:8080");
         registry.add("application.frontend.base-url", () -> "http://localhost:3000");
         
-        // === CORREÇÃO: Configurações de Segurança Atualizadas ===
         registry.add("application.security.jwt.secret-key", () -> "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970");
-        
-        // 1. Mudado de expiration-seconds para expiration (milissegundos)
         registry.add("application.security.jwt.expiration", () -> 3600000); 
-        
-        // 2. Adicionado o Refresh Token que estava faltando e quebrando o teste
         registry.add("application.security.jwt.refresh-token", () -> 86400000);
         
-        // 3. Adicionado Webhook Secret (necessário para o contexto do PaymentService subir)
         registry.add("application.payment.webhook-secret", () -> "test-secret-key-123");
         registry.add("application.payment.platform-fee-percentage", () -> "0.20");
         
-        // Mock Providers
+        registry.add("asaas.api.url", () -> "http://mock-asaas.com"); // URL Fictícia
+        registry.add("asaas.api.key", () -> "mock-key");              // Chave Fictícia
+       
         registry.add("spring.mail.username", () -> "test@mathmatch.com");
         registry.add("spring.mail.password", () -> "password");
         registry.add("spring.mail.host", () -> "localhost");
@@ -118,16 +113,13 @@ class ReviewServiceIntegrationTest {
     @Autowired private AvailabilitySlotRepository availabilitySlotRepository;
     @Autowired private EntityManager entityManager;
     
-    // Injeção do WalletRepository (necessária devido à refatoração do saldo)
     @Autowired private WalletRepository walletRepository;
     
-    // Redis Connection Factory para limpeza segura
     @Autowired private RedisConnectionFactory redisConnectionFactory; 
 
-    // Mocks de infraestrutura externa
-    @MockitoBean private com.example.mathmatch.modules.payment.gateway.PaymentGateway paymentGateway;
-    @MockitoBean private com.example.mathmatch.modules.payment.gateway.InvoiceGateway invoiceGateway;
-    @MockitoBean private com.example.mathmatch.modules.notifications.service.NotificationService notificationService;
+    @MockitoBean private PaymentGateway paymentGateway;
+    @MockitoBean private InvoiceGateway invoiceGateway;
+    @MockitoBean private NotificationService notificationService;
 
     private User studentUser;
     private TutorProfile savedTutorProfile;
@@ -135,14 +127,12 @@ class ReviewServiceIntegrationTest {
 
     @BeforeEach
     void setup() {
-        // Limpeza Segura do Redis
         try {
             if (!redisConnectionFactory.getConnection().isClosed()) {
                 redisConnectionFactory.getConnection().serverCommands().flushAll();
             }
         } catch (Exception e) {}
 
-        // Limpeza dos repositórios
         bookingRepository.deleteAll();
         availabilitySlotRepository.deleteAll();
         walletRepository.deleteAll();

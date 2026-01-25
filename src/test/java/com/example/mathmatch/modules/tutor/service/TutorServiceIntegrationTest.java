@@ -1,8 +1,6 @@
 package com.example.mathmatch.modules.tutor.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,18 +8,17 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-import jakarta.mail.internet.MimeMessage;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -38,6 +35,8 @@ import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.files.FileStorageService;
+import com.example.mathmatch.modules.payment.gateway.InvoiceGateway;
+import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.tutor.dto.AvailabilityRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
@@ -45,12 +44,12 @@ import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import jakarta.mail.internet.MimeMessage;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
 @ActiveProfiles("test")
-@Transactional 
 class TutorServiceIntegrationTest {
 
     @Container
@@ -72,6 +71,7 @@ class TutorServiceIntegrationTest {
         }
     }
 
+    
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
@@ -92,6 +92,9 @@ class TutorServiceIntegrationTest {
         registry.add("application.payment.platform-fee-percentage", () -> "0.20");
         registry.add("application.payment.webhook-secret", () -> "test-secret-key-123");
         
+        registry.add("asaas.api.url", () -> "http://mock-asaas.com"); 
+        registry.add("asaas.api.key", () -> "mock-key");              
+       
         registry.add("application.meeting.provider-url", () -> "http://mock.com");
         registry.add("application.meeting.room-prefix", () -> "test-");
         
@@ -100,17 +103,19 @@ class TutorServiceIntegrationTest {
         registry.add("spring.mail.host", () -> "localhost");
         registry.add("spring.mail.port", () -> "587");
     }
+    
 
     @Autowired private TutorService tutorService;
     @Autowired private TutorProfileRepository tutorProfileRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private AvailabilitySlotRepository availabilitySlotRepository;
-    @Autowired private RedisTemplate<String, Object> redisTemplate;
     @Autowired private RedisConnectionFactory redisConnectionFactory;
+    
+    @Autowired private CacheManager cacheManager;
 
     @MockitoBean private FileStorageService fileStorageService;
-    @MockitoBean private com.example.mathmatch.modules.payment.gateway.PaymentGateway paymentGateway;
-    @MockitoBean private com.example.mathmatch.modules.payment.gateway.InvoiceGateway invoiceGateway;
+    @MockitoBean private PaymentGateway paymentGateway;
+    @MockitoBean private InvoiceGateway invoiceGateway;
 
     @BeforeEach
     void setup() {
@@ -123,6 +128,9 @@ class TutorServiceIntegrationTest {
         availabilitySlotRepository.deleteAll();
         tutorProfileRepository.deleteAll();
         userRepository.deleteAll();
+        
+        if (cacheManager.getCache("tutors") != null) cacheManager.getCache("tutors").clear();
+        if (cacheManager.getCache("tutor-slots") != null) cacheManager.getCache("tutor-slots").clear();
     }
 
     private TutorProfile createTutorInDb(String name, String bio, Double hourlyRate) {
@@ -153,12 +161,14 @@ class TutorServiceIntegrationTest {
         TutorResponse response = tutorService.getProfile(userId);
 
         assertThat(response).isNotNull();
-        assertThat(response.getBio()).isEqualTo("Bio Original");
+        assertThat(response.bio()).isEqualTo("Bio Original");
 
-        String redisKey = "tutors::" + userId.toString();
+        Cache cache = cacheManager.getCache("tutors");
+        assertThat(cache).isNotNull();
         
-        Object cachedValue = redisTemplate.opsForValue().get(redisKey);
+        TutorResponse cachedValue = cache.get(userId, TutorResponse.class);
         assertThat(cachedValue).isNotNull();
+        assertThat(cachedValue.bio()).isEqualTo("Bio Original");
     }
 
     @Test
@@ -166,8 +176,6 @@ class TutorServiceIntegrationTest {
     void shouldReturnDataFromRedisAvoidingDatabase() {
         TutorProfile profile = createTutorInDb("Hit User", "Bio Banco", 50.0);
         UUID userId = profile.getId();
-
-        String redisKey = "tutors::" + userId.toString();
         
         TutorResponse cachedDto = TutorResponse.builder()
                 .id(userId)
@@ -176,11 +184,12 @@ class TutorServiceIntegrationTest {
                 .hourlyRateCents(5000L)
                 .build();
 
-        redisTemplate.opsForValue().set(redisKey, cachedDto);
-
+        Cache cache = cacheManager.getCache("tutors");
+        cache.put(userId, cachedDto);
+        
         TutorResponse result = tutorService.getProfile(userId);
 
-        assertThat(result.getBio()).isEqualTo("Bio Cache");
+        assertThat(result.bio()).isEqualTo("Bio Cache");
     }
 
     @Test
@@ -189,21 +198,26 @@ class TutorServiceIntegrationTest {
         TutorProfile profile = createTutorInDb("Evict User", "Bio Antiga", 20.0);
         UUID userId = profile.getId();
         
+        // Popula cache inicial
         tutorService.getProfile(userId);
-        String redisKey = "tutors::" + userId.toString();
-        assertThat(redisTemplate.hasKey(redisKey)).isTrue(); 
+        Cache cache = cacheManager.getCache("tutors");
+        assertThat(cache.get(userId)).isNotNull(); // Verifica se populou
 
-        TutorProfileRequest updateRequest = new TutorProfileRequest();
-        updateRequest.setBio("Bio Nova");
-        updateRequest.setHourlyRateCents(8000);
-
+        // Atualiza Perfil
+        TutorProfileRequest updateRequest = TutorProfileRequest.builder()
+                .bio("Bio Nova")
+                .hourlyRateCents(8000)
+                .subjects(List.of("Physics"))
+                .build();
+        
         tutorService.updateProfile(userId, updateRequest);
 
+        // Verifica Banco
         TutorProfile dbProfile = tutorProfileRepository.findById(userId).orElseThrow();
         assertThat(dbProfile.getBio()).isEqualTo("Bio Nova");
-
-        Object cacheAfterUpdate = redisTemplate.opsForValue().get(redisKey);
-        assertThat(cacheAfterUpdate).isNull();
+        
+        // Verifica Eviction (Cache deve estar vazio/nulo)
+        assertThat(cache.get(userId)).isNull();
     }
 
     @Test
@@ -211,19 +225,20 @@ class TutorServiceIntegrationTest {
     void shouldAddAvailabilityAndEvictCache() {
         TutorProfile profile = createTutorInDb("Slot User", "Bio", 50.0);
         UUID userId = profile.getId();
-        String cacheKey = "tutor-slots::" + userId;
+        
+        Cache cache = cacheManager.getCache("tutor-slots");
+        cache.put(userId, List.of("DADOS ANTIGOS"));
 
-        redisTemplate.opsForValue().set(cacheKey, "DADOS ANTIGOS");
-
-        AvailabilityRequest request = new AvailabilityRequest();
-        request.setStart(LocalDateTime.now().plusDays(1).withHour(10).withMinute(0));
-        request.setEnd(LocalDateTime.now().plusDays(1).withHour(11).withMinute(0));
-
+        AvailabilityRequest request = new AvailabilityRequest(
+        	    LocalDateTime.now().plusDays(1).withHour(10).withMinute(0),
+        	    LocalDateTime.now().plusDays(1).withHour(11).withMinute(0)
+        	);
+        
         tutorService.addAvailability(userId, request);
 
         List<AvailabilitySlot> slots = availabilitySlotRepository.findAllByTutorUserIdAndStartTimeAfterOrderByStartTime(userId, LocalDateTime.now());
         assertThat(slots).hasSize(1);
 
-        assertThat(redisTemplate.hasKey(cacheKey)).isFalse();
+        assertThat(cache.get(userId)).isNull();
     }
 }

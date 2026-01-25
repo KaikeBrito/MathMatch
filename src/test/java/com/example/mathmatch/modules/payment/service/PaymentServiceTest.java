@@ -5,13 +5,13 @@ import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.booking.service.MeetingLinkService;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
+import com.example.mathmatch.modules.payment.dto.GatewayResponse;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
 import com.example.mathmatch.modules.payment.dto.PaymentResponse;
 import com.example.mathmatch.modules.payment.dto.WebhookEvent;
 import com.example.mathmatch.modules.payment.enums.PaymentMethod;
 import com.example.mathmatch.modules.payment.enums.PaymentStatus;
 import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
-import com.example.mathmatch.modules.payment.gateway.GatewayResponse;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.*;
 import com.example.mathmatch.modules.payment.repository.PaymentRepository;
@@ -130,8 +130,8 @@ class PaymentServiceTest {
         PaymentResponse response = paymentService.initPayment(student.getId(), request);
 
         assertNotNull(response);
-        assertEquals(booking.getId(), response.getBookingId());
-        assertEquals("qrcode", response.getQrCode());
+        assertEquals(booking.getId(), response.bookingId());
+        assertEquals("qrcode", response.qrCode());
         
         // Verifica cálculo de taxas (10% de 10000 = 1000)
         verify(paymentRepository, times(2)).save(argThat(payment -> 
@@ -154,10 +154,11 @@ class PaymentServiceTest {
         // mockando o comportamento se fosse possível, mas como é private, vamos gerar um hash válido.
         
         String validSignature = generateHmacSha256(payload, "secret");
-        WebhookEvent event = new WebhookEvent();
-        event.setId("evt-1");
-        event.setExternalId("ext-123");
-        event.setEventType("PAYMENT_APPROVED");
+        WebhookEvent event = WebhookEvent.builder()
+        		.id("evt-1")
+        		.externalId("ext-123")
+        		.eventType("PAYMENT_APPROVED")
+        		.build();
 
         Payment payment = Payment.builder()
                 .id(UUID.randomUUID())

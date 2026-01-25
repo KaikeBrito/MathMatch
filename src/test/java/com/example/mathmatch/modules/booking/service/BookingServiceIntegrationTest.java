@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -97,6 +98,9 @@ class BookingServiceIntegrationTest {
         registry.add("application.payment.platform-fee-percentage", () -> "0.20");
         registry.add("application.payment.webhook-secret", () -> "test-secret-key-123");
         
+        registry.add("asaas.api.url", () -> "http://mock-asaas.com"); // URL Fictícia
+        registry.add("asaas.api.key", () -> "mock-key");              // Chave Fictícia
+       
         registry.add("application.meeting.provider-url", () -> "http://mock.com");
         registry.add("application.meeting.room-prefix", () -> "test-");
         
@@ -180,14 +184,15 @@ class BookingServiceIntegrationTest {
         
         assertTrue(redisTemplate.hasKey(cacheKey), "Cache deveria estar sujo antes do teste");
 
-        CreateBookingDTO request = new CreateBookingDTO();
-        request.setSlotId(slot.getId());
-        request.setTutorId(tutorUser.getId());
+        CreateBookingDTO request = new CreateBookingDTO(
+        	    slot.getId(),       // slotId
+        	    tutorUser.getId()   // tutorId
+        	);
 
         BookingResponseDTO response = bookingService.createBooking(studentUser.getId(), request);
 
         // 3. Validações
-        assertEquals(BookingStatus.PENDING_PAYMENT, response.getStatus());
+        assertEquals(BookingStatus.PENDING_PAYMENT, response.status());
         
         AvailabilitySlot updatedSlot = slotRepository.findById(slot.getId()).get();
         assertTrue(updatedSlot.isBooked(), "Slot deve estar marcado como ocupado no DB");
@@ -214,16 +219,16 @@ class BookingServiceIntegrationTest {
         AtomicInteger successCount = new AtomicInteger(0);
         AtomicInteger failCount = new AtomicInteger(0);
 
-        java.util.function.Consumer<UUID> task = (userId) -> {
+        Consumer<UUID> task = (userId) -> {
             try {
-                CreateBookingDTO req = new CreateBookingDTO();
-                req.setSlotId(slot.getId());
-                req.setTutorId(tutorUser.getId()); 
+            	CreateBookingDTO request = new CreateBookingDTO(
+            		    slot.getId(),       // slotId
+            		    tutorUser.getId()   // tutorId
+            		);
                 
-                bookingService.createBooking(userId, req);
+                bookingService.createBooking(userId, request);
                 successCount.incrementAndGet();
             } catch (Exception e) {
-                // Esperamos erro de Optimistic Locking ou Conflito
                 failCount.incrementAndGet();
             } finally {
                 latch.countDown();

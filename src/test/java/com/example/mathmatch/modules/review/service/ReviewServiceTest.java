@@ -64,7 +64,7 @@ class ReviewServiceTest {
         slot.setEndTime(LocalDateTime.now().minusHours(1)); // Aula no passado
 
         Booking booking = Booking.builder()
-                .id(dto.getBookingId())
+                .id(dto.bookingId())
                 .student(student)
                 .tutor(tutorProfile)
                 .status(BookingStatus.CONFIRMED)
@@ -72,7 +72,7 @@ class ReviewServiceTest {
                 .build();
 
         // Mocks
-        when(bookingRepository.findById(dto.getBookingId())).thenReturn(Optional.of(booking));
+        when(bookingRepository.findById(dto.bookingId())).thenReturn(Optional.of(booking));
         when(reviewRepository.existsByBookingId(booking.getId())).thenReturn(false);
         
         // Mock da atualização de reputação
@@ -108,7 +108,7 @@ class ReviewServiceTest {
                 .student(otherStudent) // Dono diferente
                 .build();
 
-        when(bookingRepository.findById(dto.getBookingId())).thenReturn(Optional.of(booking));
+        when(bookingRepository.findById(dto.bookingId())).thenReturn(Optional.of(booking));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, 
             () -> reviewService.createReview(studentId, dto));
@@ -135,7 +135,7 @@ class ReviewServiceTest {
                 .slot(slot)
                 .build();
 
-        when(bookingRepository.findById(dto.getBookingId())).thenReturn(Optional.of(booking));
+        when(bookingRepository.findById(dto.bookingId())).thenReturn(Optional.of(booking));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, 
             () -> reviewService.createReview(studentId, dto));
@@ -154,13 +154,13 @@ class ReviewServiceTest {
         slot.setEndTime(LocalDateTime.now().minusHours(1));
 
         Booking booking = Booking.builder()
-                .id(dto.getBookingId())
+                .id(dto.bookingId())
                 .student(student)
                 .status(BookingStatus.CONFIRMED)
                 .slot(slot)
                 .build();
 
-        when(bookingRepository.findById(dto.getBookingId())).thenReturn(Optional.of(booking));
+        when(bookingRepository.findById(dto.bookingId())).thenReturn(Optional.of(booking));
         when(reviewRepository.existsByBookingId(booking.getId())).thenReturn(true); // Já existe
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, 

@@ -43,16 +43,16 @@ public class ChatService {
     public ChatMessage saveMessage(UUID currentUser, ChatMessageDTO dto) {
         
     	User senderRef = userRepository.getReferenceById(currentUser);
-    	User recipientRef = userRepository.getReferenceById(dto.getRecipientId());
+    	User recipientRef = userRepository.getReferenceById(dto.recipientId());
     	
-        if (currentUser.equals(dto.getRecipientId())) {
+        if (currentUser.equals(dto.recipientId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é possível enviar mensagens para si mesmo.");
         }
 
-        boolean allowed = bookingRepository.hasActiveInteraction(currentUser, dto.getRecipientId());
+        boolean allowed = bookingRepository.hasActiveInteraction(currentUser, dto.recipientId());
         
         if (!allowed) {
-            log.warn("⛔ Tentativa de chat sem booking válido. User: {} -> Target: {}", currentUser, dto.getRecipientId());
+            log.warn("⛔ Tentativa de chat sem booking válido. User: {} -> Target: {}", currentUser, dto.recipientId());
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, 
                 "O chat só está disponível para usuários com agendamentos ativos ou recentes.");
         }
@@ -60,7 +60,7 @@ public class ChatService {
         ChatMessage message = ChatMessage.builder()
         		.sender(senderRef) 
                 .recipient(recipientRef)
-                .content(dto.getContent())
+                .content(dto.content())
                 .sentAt(LocalDateTime.now())
                 .isRead(false)
                 .build();

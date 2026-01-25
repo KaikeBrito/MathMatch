@@ -1,6 +1,7 @@
 package com.example.mathmatch.modules.tutor.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -44,9 +45,9 @@ public class TutorService {
         TutorProfile profile = tutorProfileRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Perfil de tutor não encontrado"));
 
-        if (request.getBio() != null) profile.setBio(request.getBio());
-        if (request.getHourlyRateCents() != null) profile.setHourlyRateCents(request.getHourlyRateCents());
-        if (request.getSubjects() != null) profile.setSubjects(request.getSubjects());
+        if (request.bio() != null) profile.setBio(request.bio());
+        if (request.hourlyRateCents() != null) profile.setHourlyRateCents(request.hourlyRateCents());
+        if (request.subjects() != null) profile.setSubjects(new ArrayList<>(request.subjects()));
         
         TutorProfile savedProfile = tutorProfileRepository.save(profile);
         return mapToResponse(savedProfile);
@@ -116,15 +117,15 @@ public class TutorService {
     @Transactional
     @CacheEvict(value = "tutor-slots", key = "#userId")
     public void addAvailability(UUID userId, AvailabilityRequest request) {
-        if (request.getEnd().isBefore(request.getStart().plusMinutes(30))) {
+        if (request.end().isBefore(request.start().plusMinutes(30))) {
              throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A disponibilidade deve ter no mínimo 30 minutos.");
         }
-        if (request.getStart().isBefore(LocalDateTime.now())) {
+        if (request.start().isBefore(LocalDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Não é possível criar horário no passado");
         }
 
         boolean conflict = availabilitySlotRepository.existsOverlappingSlot(
-                userId, request.getStart(), request.getEnd());
+                userId, request.start(), request.end());
         
         if (conflict) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Conflito de horário detectado");
@@ -134,8 +135,8 @@ public class TutorService {
 
         AvailabilitySlot slot = AvailabilitySlot.builder()
                 .tutor(tutor)
-                .startTime(request.getStart())
-                .endTime(request.getEnd())
+                .startTime(request.start())
+                .endTime(request.end())
                 .isBooked(false)
                 .build();
 
@@ -176,7 +177,7 @@ public class TutorService {
                 .name(profile.getUser().getName())
                 .bio(profile.getBio())
                 .hourlyRateCents(profile.getHourlyRateCents() != null ? profile.getHourlyRateCents().longValue() : null)
-                .subjects(profile.getSubjects() != null ? new java.util.ArrayList<>(profile.getSubjects()) : null)
+                .subjects(profile.getSubjects() != null ? new ArrayList<>(profile.getSubjects()) : null)
                 .verified(profile.isVerified())
                 .photoUrl(profile.getPhotoUrl()) 
                 .rating(profile.getAverageRating()) 

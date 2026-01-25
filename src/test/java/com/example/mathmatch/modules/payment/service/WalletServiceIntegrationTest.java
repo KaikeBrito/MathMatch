@@ -92,6 +92,9 @@ class WalletServiceIntegrationTest {
         registry.add("application.payment.platform-fee-percentage", () -> "0.20");
         registry.add("application.payment.webhook-secret", () -> "test-secret-key-123");
         
+        registry.add("asaas.api.url", () -> "http://mock-asaas.com"); // URL Fictícia
+        registry.add("asaas.api.key", () -> "mock-key");              // Chave Fictícia
+       
         registry.add("application.meeting.provider-url", () -> "http://mock.com");
         registry.add("application.meeting.room-prefix", () -> "test-");
         

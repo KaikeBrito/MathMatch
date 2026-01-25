@@ -1,26 +1,18 @@
 package com.example.mathmatch.modules.auth.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
 import java.util.UUID;
 
-@Data
 @Builder
-@AllArgsConstructor
-@NoArgsConstructor
-public class AuthResponse {
-
+public record AuthResponse(
     @JsonProperty("access_token")
-    private String accessToken;
+    String accessToken,
 
     @JsonProperty("refresh_token")
-    private String refreshToken;
+    String refreshToken,
 
-    private UUID userId;
-    private String name;
-    private String role;
-}
+    UUID userId,
+    String name,
+    String role
+) {}

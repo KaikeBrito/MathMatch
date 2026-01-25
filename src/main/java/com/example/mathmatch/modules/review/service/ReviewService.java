@@ -40,7 +40,7 @@ public class ReviewService {
         @CacheEvict(value = "tutor-reviews", key = "#result.tutorId") 
     })
     public ReviewCreationResult createReview(UUID studentId, CreateReviewDTO request) {
-        Booking booking = bookingRepository.findById(request.getBookingId())
+        Booking booking = bookingRepository.findById(request.bookingId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reserva não encontrada"));
 
         validateReviewRules(booking, studentId);
@@ -51,8 +51,8 @@ public class ReviewService {
 
         Review review = Review.builder()
                 .booking(booking)
-                .rating(request.getRating())
-                .comment(request.getComment())
+                .rating(request.rating())
+                .comment(request.comment())
                 .build();
 
         reviewRepository.save(review);

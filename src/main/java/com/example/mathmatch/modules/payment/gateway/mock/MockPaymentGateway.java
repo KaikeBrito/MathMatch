@@ -1,8 +1,8 @@
 package com.example.mathmatch.modules.payment.gateway.mock;
 
 import com.example.mathmatch.modules.payment.dto.BankAccountDTO;
+import com.example.mathmatch.modules.payment.dto.GatewayResponse;
 import com.example.mathmatch.modules.payment.enums.PaymentStatus;
-import com.example.mathmatch.modules.payment.gateway.GatewayResponse;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.Payment;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;

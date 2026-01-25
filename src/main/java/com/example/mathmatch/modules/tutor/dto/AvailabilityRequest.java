@@ -1,15 +1,15 @@
 package com.example.mathmatch.modules.tutor.dto;
 
-import jakarta.validation.constraints.NotNull;
-import lombok.Data;
-
 import java.time.LocalDateTime;
 
-@Data
-public class AvailabilityRequest {
-    @NotNull
-    private LocalDateTime start;
-    
-    @NotNull
-    private LocalDateTime end;
-}
+import jakarta.validation.constraints.NotNull;
+import lombok.Builder;
+
+@Builder
+public record AvailabilityRequest(
+    @NotNull(message = "A data de início é obrigatória")
+    LocalDateTime start,
+
+    @NotNull(message = "A data de fim é obrigatória")
+    LocalDateTime end
+) {}
