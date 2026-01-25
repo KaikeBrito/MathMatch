@@ -48,12 +48,10 @@ class BookingServiceTest {
     void shouldCreateBookingSuccessfully() {
         UUID studentId = UUID.randomUUID();
         UUID slotId = UUID.randomUUID();
-        CreateBookingDTO request = new CreateBookingDTO();
-        request.setSlotId(slotId);
-
         User student = User.builder().id(studentId).email("student@test.com").build();
         User tutorUser = User.builder().id(UUID.randomUUID()).email("tutor@test.com").build();
         TutorProfile tutor = TutorProfile.builder().user(tutorUser).hourlyRateCents(5000).build();
+        CreateBookingDTO request = new CreateBookingDTO(slotId, studentId);
 
         AvailabilitySlot slot = AvailabilitySlot.builder()
                 .id(slotId)
@@ -70,8 +68,8 @@ class BookingServiceTest {
         BookingResponseDTO response = bookingService.createBooking(studentId, request);
 
         assertNotNull(response);
-        assertEquals(BookingStatus.PENDING_PAYMENT, response.getStatus());
-        verify(slotRepository).saveAndFlush(slot); // Verifica se marcou como booked
+        assertEquals(BookingStatus.PENDING_PAYMENT, response.status());
+        verify(slotRepository).saveAndFlush(slot);
     }
 
     @Test
@@ -102,7 +100,7 @@ class BookingServiceTest {
 
         assertFalse(responses.isEmpty());
         BookingResponseDTO dto = responses.get(0);
-        assertNull(dto.getMeetingUrl(), "O link deve ser NULO para o frontend se não estiver pago");
+        assertNull(dto.meetingUrl(), "O link deve ser NULO para o frontend se não estiver pago");
     }
 
     @Test
@@ -131,7 +129,7 @@ class BookingServiceTest {
 
         List<BookingResponseDTO> responses = bookingService.getStudentBookings(studentId);
 
-        assertEquals(secretLink, responses.get(0).getMeetingUrl(), "O link deve aparecer se estiver pago");
+        assertEquals(secretLink, responses.get(0).meetingUrl(), "O link deve aparecer se estiver pago");
     }
     
     @Test
@@ -139,15 +137,15 @@ class BookingServiceTest {
     void shouldFailIfSlotIsBooked() {
         UUID studentId = UUID.randomUUID();
         UUID slotId = UUID.randomUUID();
-        CreateBookingDTO request = new CreateBookingDTO();
-        request.setSlotId(slotId);
-
+       
         User tutorUser = User.builder().id(UUID.randomUUID()).build();
         TutorProfile tutor = TutorProfile.builder().user(tutorUser).build();
         
+        CreateBookingDTO request = new CreateBookingDTO(slotId, tutorUser.getId());
+
         AvailabilitySlot slot = new AvailabilitySlot();
         slot.setStartTime(LocalDateTime.now().plusDays(1));
-        slot.setBooked(true); // JÁ OCUPADO
+        slot.setBooked(true);
         slot.setTutor(tutor);
 
         User student = User.builder().id(studentId).build();
@@ -164,8 +162,6 @@ class BookingServiceTest {
     void shouldFailIfStudentIsTheTutor() {
         UUID userId = UUID.randomUUID();
         UUID slotId = UUID.randomUUID();
-        CreateBookingDTO request = new CreateBookingDTO();
-        request.setSlotId(slotId);
 
         User user = User.builder().id(userId).build(); // Mesmo ID
         TutorProfile tutor = TutorProfile.builder().user(user).build();
@@ -174,6 +170,8 @@ class BookingServiceTest {
         slot.setStartTime(LocalDateTime.now().plusDays(1));
         slot.setBooked(false);
         slot.setTutor(tutor);
+
+        CreateBookingDTO request = new CreateBookingDTO(slotId, userId);
 
         when(slotRepository.findById(slotId)).thenReturn(Optional.of(slot));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));

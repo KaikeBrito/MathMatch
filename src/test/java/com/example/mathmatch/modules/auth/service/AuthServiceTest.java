@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -64,11 +65,11 @@ class AuthServiceTest {
     @Test
     @DisplayName("Signup: Deve salvar usuário, salvar token no Redis e enviar email")
     void shouldRegisterUserSuccessfully() {
-        SignupRequest request = new SignupRequest("John Doe", "john@mail.com", "Calado123!", Role.STUDENT);
+        SignupRequest request = new SignupRequest("John Doe", "john@mail.com", "Calado123!", Role.STUDENT, "12345678900", "11999999999", LocalDate.of(2000, 1, 1));
         User savedUser = User.builder().id(UUID.randomUUID()).name("John Doe").email("john@mail.com").role(Role.STUDENT).build();
 
-        when(userRepository.existsByEmail(request.getEmail())).thenReturn(false);
-        when(passwordEncoder.encode(request.getPassword())).thenReturn("encodedPass");
+        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+        when(passwordEncoder.encode(request.password())).thenReturn("encodedPass");
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
         
         when(jwtService.generateToken(savedUser)).thenReturn("access-token");
@@ -77,8 +78,8 @@ class AuthServiceTest {
         AuthResponse response = authService.signup(request);
 
         assertNotNull(response);
-        assertEquals("access-token", response.getAccessToken());
-        assertEquals("refresh-token", response.getRefreshToken());
+        assertEquals("access-token", response.accessToken());
+        assertEquals("refresh-token", response.refreshToken());
 
         verify(valueOperations, times(1)).set(
             anyString(), 
@@ -95,14 +96,14 @@ class AuthServiceTest {
         LoginRequest request = new LoginRequest("john@mail.com", "password");
         User user = User.builder().id(UUID.randomUUID()).email("john@mail.com").role(Role.STUDENT).name("John").build();
 
-        when(userRepository.findByEmail(request.getEmail())).thenReturn(Optional.of(user));
+        when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
         when(jwtService.generateToken(user)).thenReturn("access-token");
         when(jwtService.generateRefreshToken(user)).thenReturn("refresh-token");
 
         AuthResponse response = authService.login(request);
 
         assertNotNull(response);
-        assertEquals("access-token", response.getAccessToken());
+        assertEquals("access-token", response.accessToken());
         verify(authenticationManager).authenticate(any());
     }
 
@@ -112,15 +113,15 @@ class AuthServiceTest {
         RefreshTokenRequest request = new RefreshTokenRequest("valid-refresh-token");
         User user = User.builder().id(UUID.randomUUID()).email("john@mail.com").role(Role.STUDENT).name("John").build();
 
-        when(jwtService.extractUsername(request.getRefreshToken())).thenReturn("john@mail.com");
+        when(jwtService.extractUsername(request.refreshToken())).thenReturn("john@mail.com");
         when(userRepository.findByEmail("john@mail.com")).thenReturn(Optional.of(user));
-        when(jwtService.isTokenValid(request.getRefreshToken(), user)).thenReturn(true);
+        when(jwtService.isTokenValid(request.refreshToken(), user)).thenReturn(true);
         when(jwtService.generateToken(user)).thenReturn("new-access-token");
 
         AuthResponse response = authService.refreshToken(request);
 
-        assertEquals("new-access-token", response.getAccessToken());
-        assertEquals("valid-refresh-token", response.getRefreshToken());
+        assertEquals("new-access-token", response.accessToken());
+        assertEquals("valid-refresh-token", response.refreshToken());
     }
 
     @Test

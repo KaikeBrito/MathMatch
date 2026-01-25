@@ -66,3 +66,8 @@ application:
   payment:
     platform-fee-percentage: 0.20
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET}
+
+asaas:
+  api:
+    url: ${ASAAS_URL}
+    key: ${ASAAS_API_KEY}

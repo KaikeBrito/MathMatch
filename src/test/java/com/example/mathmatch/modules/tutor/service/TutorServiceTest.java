@@ -50,10 +50,12 @@ class TutorServiceTest {
     @DisplayName("Deve atualizar perfil do tutor com sucesso")
     void shouldUpdateProfileSuccessfully() {
         UUID tutorId = UUID.randomUUID();
-        TutorProfileRequest request = new TutorProfileRequest();
-        request.setBio("Nova Bio");
-        request.setHourlyRateCents(5000);
-
+        TutorProfileRequest request = TutorProfileRequest.builder()
+                .bio("Bio Nova")
+                .hourlyRateCents(5000)
+                .subjects(List.of("Physics"))
+                .build();
+        
         User user = new User();
         user.setName("Tutor Name");
 
@@ -67,8 +69,8 @@ class TutorServiceTest {
 
         TutorResponse response = tutorService.updateProfile(tutorId, request);
 
-        assertEquals("Nova Bio", response.getBio());
-        assertEquals(5000, response.getHourlyRateCents());
+        assertEquals("Bio Nova", response.bio());
+        assertEquals(5000, response.hourlyRateCents());
         verify(tutorProfileRepository).save(existingProfile);
     }
 
@@ -93,7 +95,7 @@ class TutorServiceTest {
 
         TutorResponse response = tutorService.uploadAvatar(tutorId, file);
 
-        assertEquals("http://s3.bucket/photo.png", response.getPhotoUrl());
+        assertEquals("http://s3.bucket/photo.png", response.photoUrl());
         verify(tutorProfileRepository).save(profile);
     }
 
@@ -116,16 +118,17 @@ class TutorServiceTest {
         Page<TutorResponse> result = tutorService.searchTutors(subject, maxPrice, 0, 10);
 
         assertEquals(1, result.getTotalElements());
-        assertEquals("Tutor Math", result.getContent().get(0).getName());
+        assertEquals("Tutor Math", result.getContent().get(0).name());
     }
 
     @Test
     @DisplayName("Deve adicionar disponibilidade com sucesso")
     void shouldAddAvailability() {
         UUID tutorId = UUID.randomUUID();
-        AvailabilityRequest request = new AvailabilityRequest();
-        request.setStart(LocalDateTime.now().plusHours(1));
-        request.setEnd(LocalDateTime.now().plusHours(2));
+        AvailabilityRequest request = new AvailabilityRequest(
+        	    LocalDateTime.now().plusDays(1).withHour(10).withMinute(0), // start
+        	    LocalDateTime.now().plusDays(1).withHour(11).withMinute(0)  // end
+        	);
 
         when(availabilitySlotRepository.existsOverlappingSlot(eq(tutorId), any(), any())).thenReturn(false);
         when(tutorProfileRepository.getReferenceById(tutorId)).thenReturn(new TutorProfile());
@@ -139,9 +142,10 @@ class TutorServiceTest {
     @DisplayName("Erro: Conflito de horário ao adicionar disponibilidade")
     void shouldThrowConflictWhenSlotOverlaps() {
         UUID tutorId = UUID.randomUUID();
-        AvailabilityRequest request = new AvailabilityRequest();
-        request.setStart(LocalDateTime.now().plusHours(1));
-        request.setEnd(LocalDateTime.now().plusHours(2));
+        AvailabilityRequest request = new AvailabilityRequest(
+        	    LocalDateTime.now().plusDays(1).withHour(10).withMinute(0), // start
+        	    LocalDateTime.now().plusDays(1).withHour(11).withMinute(0)  // end
+        	);;
 
         when(availabilitySlotRepository.existsOverlappingSlot(eq(tutorId), any(), any())).thenReturn(true);
 

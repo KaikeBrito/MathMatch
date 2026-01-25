@@ -6,11 +6,10 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-
-import jakarta.mail.internet.MimeMessage;
 
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +41,8 @@ import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.notifications.dto.EmailRequest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import jakarta.mail.internet.MimeMessage;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -89,6 +89,9 @@ class AuthServiceIntegrationTest {
         registry.add("application.payment.platform-fee-percentage", () -> "0.20");
         registry.add("application.payment.webhook-secret", () -> "test-secret-key-123");
         
+        registry.add("asaas.api.url", () -> "http://mock-asaas.com"); // URL Fictícia
+        registry.add("asaas.api.key", () -> "mock-key");              // Chave Fictícia
+       
         registry.add("application.meeting.provider-url", () -> "http://mock.com");
         registry.add("application.meeting.room-prefix", () -> "test-");
         
@@ -120,12 +123,12 @@ class AuthServiceIntegrationTest {
     @Test
     @DisplayName("Integração: Signup deve gravar no Postgres e Token no Redis")
     void shouldPersistUserInPostgresAndTokenInRedis() {
-        SignupRequest request = new SignupRequest("Integration User", "integration@test.com", "Calado123!", Role.STUDENT);
+        SignupRequest request = new SignupRequest("Integration User", "integration@test.com", "Calado123!", Role.STUDENT, "12345678900", "11999999999",  LocalDate.of(2000, 1, 1));
 
         AuthResponse response = authService.signup(request);
 
         assertThat(response).isNotNull();
-        assertThat(response.getAccessToken()).isNotBlank();
+        assertThat(response.accessToken()).isNotBlank();
 
         User user = userRepository.findByEmail("integration@test.com").orElseThrow();
         assertThat(user.getId()).isNotNull();

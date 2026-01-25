@@ -24,6 +24,7 @@ import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.booking.service.MeetingLinkService;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
+import com.example.mathmatch.modules.payment.dto.GatewayResponse;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
 import com.example.mathmatch.modules.payment.dto.PaymentResponse;
 import com.example.mathmatch.modules.payment.dto.WebhookEvent;
@@ -31,7 +32,6 @@ import com.example.mathmatch.modules.payment.enums.PaymentStatus;
 import com.example.mathmatch.modules.payment.enums.TransactionStatus;
 import com.example.mathmatch.modules.payment.enums.TransactionType;
 import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
-import com.example.mathmatch.modules.payment.gateway.GatewayResponse;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.Payment;
 import com.example.mathmatch.modules.payment.model.Wallet;
@@ -40,6 +40,7 @@ import com.example.mathmatch.modules.payment.repository.PaymentRepository;
 import com.example.mathmatch.modules.payment.repository.WalletRepository;
 import com.example.mathmatch.modules.payment.repository.WalletTransactionRepository;
 
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -67,9 +68,15 @@ public class PaymentService {
     @Value("${application.payment.webhook-secret}")
     private String webhookSecret;
 
+    
+    @PostConstruct
+    public void init() {
+        log.info("🔑 [DEBUG] Webhook Secret carregado: '{}'", webhookSecret);
+    }
+    
     @Transactional
     public PaymentResponse initPayment(UUID userId, PaymentRequest request) {
-        Booking booking = bookingRepository.findById(request.getBookingId())
+        Booking booking = bookingRepository.findById(request.bookingId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reserva não encontrada"));
 
         if (booking.getStatus() == BookingStatus.CANCELED_BY_SYSTEM) {
@@ -100,7 +107,7 @@ public class PaymentService {
 
         Payment payment = Payment.builder()
                 .booking(booking)
-                .method(request.getMethod())
+                .method(request.method())
                 .grossAmountCents(grossAmount)
                 .platformFeeCents(platformFee)
                 .netAmountCents(netAmount)
@@ -116,7 +123,7 @@ public class PaymentService {
                 platformFee     
         );
 
-        payment.setExternalReference(gatewayRes.getExternalId());
+        payment.setExternalReference(gatewayRes.externalId());
         paymentRepository.save(payment);
 
         return mapToResponse(payment, gatewayRes);
@@ -127,31 +134,31 @@ public class PaymentService {
         
         validateWebhookSignature(signatureHeader, rawPayload);
 
-        String idempotencyKey = "webhook::" + event.getId();
+        String idempotencyKey = "webhook::" + event.id();
         Boolean isFirstProcessing = redisTemplate.opsForValue()
                 .setIfAbsent(idempotencyKey, "PROCESSING", Duration.ofMinutes(5));
 
         if (Boolean.FALSE.equals(isFirstProcessing)) {
-            log.warn("⚠️ Webhook duplicado ignorado: {}", event.getId());
+            log.warn("⚠️ Webhook duplicado ignorado: {}", event.id());
             return;
         }
 
         try {
-            if ("ACCOUNT_UPDATED".equalsIgnoreCase(event.getEventType())) {
+            if ("ACCOUNT_UPDATED".equalsIgnoreCase(event.eventType())) {
                 handleAccountUpdate(event);
                 return;
             }
 
-            Payment payment = paymentRepository.findByExternalReference(event.getExternalId())
+            Payment payment = paymentRepository.findByExternalReference(event.externalId())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pagamento não encontrado"));
 
-            if (payment.getStatus() == PaymentStatus.APPROVED && isApprovedEvent(event.getEventType())) {
+            if (payment.getStatus() == PaymentStatus.APPROVED && isApprovedEvent(event.eventType())) {
                 return;
             }
 
-            if (isApprovedEvent(event.getEventType())) {
+            if (isApprovedEvent(event.eventType())) {
                 executePaymentApproval(payment);
-            } else if (isFailedEvent(event.getEventType())) {
+            } else if (isFailedEvent(event.eventType())) {
                 handlePaymentFailure(payment);
             } 
         } finally {
@@ -182,8 +189,8 @@ public class PaymentService {
     }
 
     private void handleAccountUpdate(WebhookEvent event) {
-        String gatewayAccountId = event.getAccountId(); 
-        String status = event.getPayloadStatus();
+        String gatewayAccountId = event.accountId(); 
+        String status = event.payloadStatus();
 
         walletRepository.findByGatewayAccountId(gatewayAccountId).ifPresent(wallet -> {
             if ("active".equalsIgnoreCase(status) || "verified".equalsIgnoreCase(status)) {
@@ -293,8 +300,8 @@ public class PaymentService {
     }
 
     private PaymentResponse mapToResponse(Payment payment, GatewayResponse gatewayRes) {
-        String url = (gatewayRes != null) ? gatewayRes.getPaymentUrl() : null;
-        String qr = (gatewayRes != null) ? gatewayRes.getQrCodePayload() : null;
+        String url = (gatewayRes != null) ? gatewayRes.paymentUrl() : null;
+        String qr = (gatewayRes != null) ? gatewayRes.qrCodePayload() : null;
                 
         return PaymentResponse.builder()
                 .paymentId(payment.getId())

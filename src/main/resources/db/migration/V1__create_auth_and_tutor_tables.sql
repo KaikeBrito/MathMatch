@@ -8,6 +8,9 @@ CREATE TABLE users (
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(50) NOT NULL, -- 'STUDENT', 'TUTOR', 'ADMIN'
+    cpf VARCHAR(14) UNIQUE,   -- CPF deve ser único no sistema
+    phone VARCHAR(20),        -- Necessário para notificações do Asaas
+    birth_date DATE,          -- Necessário para validação KYC (Know Your Customer)
     active BOOLEAN DEFAULT TRUE,
     is_email_verified BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
@@ -15,6 +18,8 @@ CREATE TABLE users (
 
 -- Índice para login rápido
 CREATE INDEX idx_users_email ON users(email);
+-- Índice para busca por CPF
+CREATE INDEX idx_users_cpf ON users(cpf);
 
 -- 2. Tabela de Perfil do Professor
 -- Contém os novos campos: photo_url e balance_cents
