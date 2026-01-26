@@ -66,6 +66,10 @@ public class AuthService {
             throw new IllegalArgumentException("Email já cadastrado na plataforma."); 
         }
 
+        if (userRepository.existsByCpf(request.cpf())) {
+            throw new IllegalArgumentException("CPF já cadastrado na plataforma.");
+        }
+        
         validateStrongPassword(request.password());
 
         var user = User.builder()
@@ -73,8 +77,11 @@ public class AuthService {
                 .email(request.email())
                 .password(passwordEncoder.encode(request.password()))
                 .role(request.role())
-                .active(true)
                 .isEmailVerified(false)
+                .cpf(request.cpf())
+                .birthDate(request.birthDate())
+                .phone(request.phone())
+                .active(true)
                 .build();
 
         var savedUser = userRepository.save(user);

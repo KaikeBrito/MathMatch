@@ -10,7 +10,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Builder;
 
 @Builder
-@JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, property = "@class")
 public record TutorProfileRequest(
     @Size(max = 500, message = "A bio deve ter no máximo 500 caracteres")
     String bio,
