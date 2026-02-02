@@ -201,6 +201,246 @@ Para não travar a API principal, usamos **Redis Streams** ou um serviço gerenc
 * **Métricas:** Expor endpoint `/actuator/prometheus` no Spring Boot. Monitorar: Latência de API, Taxa de Erro HTTP 5xx, Pool de Conexões do DB e CPU.
 * **Tracing:** Implementar **OpenTelemetry** para rastrear a requisição desde o Mobile -> API -> DB -> Payment Gateway. Essencial para debugar falhas de pagamento.
 
+### 6. Estrutura do código
+#### File Tree: mathmatch
+**Root Path:** `c:\Users\kaike\eclipse-workspace-2025\mathmatch`
+
+```
+├── 📁 .mvn
+│   └── 📁 wrapper
+│       └── 📄 maven-wrapper.properties
+├── 📁 src
+│   ├── 📁 main
+│   │   ├── 📁 java
+│   │   │   └── 📁 com
+│   │   │       └── 📁 example
+│   │   │           └── 📁 mathmatch
+│   │   │               ├── 📁 config
+│   │   │               │   ├── ☕ ApplicationConfig.java
+│   │   │               │   ├── ☕ AsyncConfig.java
+│   │   │               │   ├── ☕ CorsConfig.java
+│   │   │               │   ├── ☕ JwtAuthenticationFilter.java
+│   │   │               │   ├── ☕ OpenApiConfig.java
+│   │   │               │   ├── ☕ RedisConfig.java
+│   │   │               │   ├── ☕ RedisStreamConfig.java
+│   │   │               │   ├── ☕ SecurityConfig.java
+│   │   │               │   └── ☕ WebSocketConfig.java
+│   │   │               ├── 📁 modules
+│   │   │               │   ├── 📁 auth
+│   │   │               │   │   ├── 📁 controller
+│   │   │               │   │   │   └── ☕ AuthController.java
+│   │   │               │   │   ├── 📁 dto
+│   │   │               │   │   │   ├── ☕ AuthResponse.java
+│   │   │               │   │   │   ├── ☕ LoginRequest.java
+│   │   │               │   │   │   ├── ☕ RefreshTokenRequest.java
+│   │   │               │   │   │   └── ☕ SignupRequest.java
+│   │   │               │   │   ├── 📁 model
+│   │   │               │   │   │   ├── ☕ Role.java
+│   │   │               │   │   │   └── ☕ User.java
+│   │   │               │   │   ├── 📁 repository
+│   │   │               │   │   │   └── ☕ UserRepository.java
+│   │   │               │   │   ├── 📁 service
+│   │   │               │   │   │   ├── ☕ AuthService.java
+│   │   │               │   │   │   └── ☕ JwtService.java
+│   │   │               │   │   └── 📁 utils
+│   │   │               │   │       └── ☕ AuthHelper.java
+│   │   │               │   ├── 📁 booking
+│   │   │               │   │   ├── 📁 controller
+│   │   │               │   │   │   └── ☕ BookingController.java
+│   │   │               │   │   ├── 📁 dto
+│   │   │               │   │   │   ├── ☕ BookingHistoryDTO.java
+│   │   │               │   │   │   ├── ☕ BookingResponseDTO.java
+│   │   │               │   │   │   └── ☕ CreateBookingDTO.java
+│   │   │               │   │   ├── 📁 model
+│   │   │               │   │   │   ├── ☕ Booking.java
+│   │   │               │   │   │   └── ☕ BookingStatus.java
+│   │   │               │   │   ├── 📁 repository
+│   │   │               │   │   │   └── ☕ BookingRepository.java
+│   │   │               │   │   └── 📁 service
+│   │   │               │   │       ├── ☕ BookingCleanupService.java
+│   │   │               │   │       ├── ☕ BookingReminderService.java
+│   │   │               │   │       ├── ☕ BookingService.java
+│   │   │               │   │       └── ☕ MeetingLinkService.java
+│   │   │               │   ├── 📁 communication
+│   │   │               │   │   ├── 📁 controller
+│   │   │               │   │   │   └── ☕ ChatController.java
+│   │   │               │   │   ├── 📁 dto
+│   │   │               │   │   │   └── ☕ ChatMessageDTO.java
+│   │   │               │   │   ├── 📁 model
+│   │   │               │   │   │   └── ☕ ChatMessage.java
+│   │   │               │   │   ├── 📁 repository
+│   │   │               │   │   │   └── ☕ ChatRepository.java
+│   │   │               │   │   └── 📁 service
+│   │   │               │   │       └── ☕ ChatService.java
+│   │   │               │   ├── 📁 files
+│   │   │               │   │   ├── ☕ FileController.java
+│   │   │               │   │   └── ☕ FileStorageService.java
+│   │   │               │   ├── 📁 notifications
+│   │   │               │   │   ├── 📁 async
+│   │   │               │   │   │   ├── ☕ RedisStreamConsumer.java
+│   │   │               │   │   │   └── ☕ RedisStreamProducer.java
+│   │   │               │   │   ├── 📁 dto
+│   │   │               │   │   │   └── ☕ EmailRequest.java
+│   │   │               │   │   ├── 📁 enums
+│   │   │               │   │   │   └── ☕ NotificationType.java
+│   │   │               │   │   └── 📁 service
+│   │   │               │   │       ├── 📁 impl
+│   │   │               │   │       └── ☕ NotificationService.java
+│   │   │               │   ├── 📁 payment
+│   │   │               │   │   ├── 📁 controller
+│   │   │               │   │   │   ├── ☕ PaymentController.java
+│   │   │               │   │   │   ├── ☕ WalletController.java
+│   │   │               │   │   │   └── ☕ WebhookController.java
+│   │   │               │   │   ├── 📁 dto
+│   │   │               │   │   │   ├── ☕ BankAccountDTO.java
+│   │   │               │   │   │   ├── ☕ GatewayResponse.java
+│   │   │               │   │   │   ├── ☕ PaymentRequest.java
+│   │   │               │   │   │   ├── ☕ PaymentResponse.java
+│   │   │               │   │   │   ├── ☕ WalletSummaryDTO.java
+│   │   │               │   │   │   ├── ☕ WalletTransactionResponse.java
+│   │   │               │   │   │   ├── ☕ WebhookEvent.java
+│   │   │               │   │   │   └── ☕ WithdrawRequestDTO.java
+│   │   │               │   │   ├── 📁 enums
+│   │   │               │   │   │   ├── ☕ InvoiceStatus.java
+│   │   │               │   │   │   ├── ☕ PaymentMethod.java
+│   │   │               │   │   │   ├── ☕ PaymentStatus.java
+│   │   │               │   │   │   ├── ☕ TransactionStatus.java
+│   │   │               │   │   │   ├── ☕ TransactionType.java
+│   │   │               │   │   │   ├── ☕ WalletGatewayStatus.java
+│   │   │               │   │   │   └── ☕ WalletStatus.java
+│   │   │               │   │   ├── 📁 event
+│   │   │               │   │   ├── 📁 gateway
+│   │   │               │   │   │   ├── 📁 impl
+│   │   │               │   │   │   ├── 📁 mock
+│   │   │               │   │   │   ├── ☕ InvoiceGateway.java
+│   │   │               │   │   │   └── ☕ PaymentGateway.java
+│   │   │               │   │   ├── 📁 model
+│   │   │               │   │   │   ├── ☕ BankAccount.java
+│   │   │               │   │   │   ├── ☕ Invoice.java
+│   │   │               │   │   │   ├── ☕ Payment.java
+│   │   │               │   │   │   ├── ☕ Wallet.java
+│   │   │               │   │   │   └── ☕ WalletTransaction.java
+│   │   │               │   │   ├── 📁 repository
+│   │   │               │   │   │   ├── ☕ BankAccountRepository.java
+│   │   │               │   │   │   ├── ☕ InvoiceRepository.java
+│   │   │               │   │   │   ├── ☕ PaymentRepository.java
+│   │   │               │   │   │   ├── ☕ WalletRepository.java
+│   │   │               │   │   │   └── ☕ WalletTransactionRepository.java
+│   │   │               │   │   └── 📁 service
+│   │   │               │   │       ├── ☕ InvoiceService.java
+│   │   │               │   │       ├── ☕ PaymentService.java
+│   │   │               │   │       └── ☕ WalletService.java
+│   │   │               │   ├── 📁 review
+│   │   │               │   │   ├── 📁 controller
+│   │   │               │   │   │   └── ☕ ReviewController.java
+│   │   │               │   │   ├── 📁 dto
+│   │   │               │   │   │   ├── ☕ CreateReviewDTO.java
+│   │   │               │   │   │   └── ☕ ReviewResponseDTO.java
+│   │   │               │   │   ├── 📁 model
+│   │   │               │   │   │   └── ☕ Review.java
+│   │   │               │   │   ├── 📁 repository
+│   │   │               │   │   │   └── ☕ ReviewRepository.java
+│   │   │               │   │   └── 📁 service
+│   │   │               │   │       └── ☕ ReviewService.java
+│   │   │               │   └── 📁 tutor
+│   │   │               │       ├── 📁 controller
+│   │   │               │       │   └── ☕ TutorController.java
+│   │   │               │       ├── 📁 dto
+│   │   │               │       │   ├── ☕ AvailabilityRequest.java
+│   │   │               │       │   ├── ☕ AvailabilityResponse.java
+│   │   │               │       │   ├── ☕ TutorProfileRequest.java
+│   │   │               │       │   └── ☕ TutorResponse.java
+│   │   │               │       ├── 📁 model
+│   │   │               │       │   ├── ☕ AvailabilitySlot.java
+│   │   │               │       │   ├── ☕ Subject.java
+│   │   │               │       │   └── ☕ TutorProfile.java
+│   │   │               │       ├── 📁 repository
+│   │   │               │       │   ├── ☕ AvailabilitySlotRepository.java
+│   │   │               │       │   ├── ☕ SubjectRepository.java
+│   │   │               │       │   └── ☕ TutorProfileRepository.java
+│   │   │               │       └── 📁 service
+│   │   │               │           └── ☕ TutorService.java
+│   │   │               ├── 📁 shared
+│   │   │               │   ├── 📁 event
+│   │   │               │   │   └── ☕ PaymentConfirmedEvent.java
+│   │   │               │   ├── 📁 exception
+│   │   │               │   │   ├── ☕ BusinessException.java
+│   │   │               │   │   └── ☕ GlobalExceptionHandler.java
+│   │   │               │   └── 📁 utils
+│   │   │               │       └── ☕ DateUtils.java
+│   │   │               └── ☕ MathmatchApplication.java
+│   │   └── 📁 resources
+│   │       ├── 📁 db
+│   │       │   └── 📁 migration
+│   │       │       ├── 📄 V1__create_auth_and_tutor_tables.sql
+│   │       │       ├── 📄 V2__create_email_verification_tables.sql
+│   │       │       ├── 📄 V3__create_availability_tables.sql
+│   │       │       ├── 📄 V4__create_booking_tables.sql
+│   │       │       ├── 📄 V5__create_payment_tables.sql
+│   │       │       ├── 📄 V6__create_reviews_table.sql
+│   │       │       ├── 📄 V7__create_chat_message_tables.sql
+│   │       │       ├── 📄 V8__create_wallet_tables.sql
+│   │       │       └── 📄 V9__create_invoice_tables.sql
+│   │       ├── 📁 static
+│   │       ├── 📁 templates
+│   │       │   ├── 🌐 account-verification-template.html
+│   │       │   ├── 🌐 booking-cancellation-template.html
+│   │       │   ├── 🌐 class-reminder-template.html
+│   │       │   ├── 🌐 password-reset-template.html
+│   │       │   └── 🌐 payment-confirmation-template.html
+│   │       ├── ⚙️ application-dev.yml
+│   │       ├── ⚙️ application-hom.yml
+│   │       ├── ⚙️ application-prod.yml
+│   │       ├── ⚙️ application.yml
+│   │       └── ⚙️ mathmatch-api.yml
+│   └── 📁 test
+│       └── 📁 java
+│           ├── 📁 com
+│           │   └── 📁 example
+│           │       └── 📁 mathmatch
+│           │           ├── 📁 modules
+│           │           │   ├── 📁 auth
+│           │           │   │   └── 📁 service
+│           │           │   │       ├── ☕ AuthServiceIntegrationTest.java
+│           │           │   │       └── ☕ AuthServiceTest.java
+│           │           │   ├── 📁 booking
+│           │           │   │   └── 📁 service
+│           │           │   │       ├── ☕ BookingServiceIntegrationTest.java
+│           │           │   │       ├── ☕ BookingServiceTest.java
+│           │           │   │       └── ☕ MeetingLinkServiceTest.java
+│           │           │   ├── 📁 communication
+│           │           │   │   └── 📁 service
+│           │           │   │       ├── ☕ ChatServiceIntegrationTest.java
+│           │           │   │       └── ☕ ChatServiceTest.java
+│           │           │   ├── 📁 payment
+│           │           │   │   └── 📁 service
+│           │           │   │       ├── ☕ InvoiceServiceIntegrationTest.java
+│           │           │   │       ├── ☕ InvoiceServiceTest.java
+│           │           │   │       ├── ☕ PaymentServiceIntegrationTest.java
+│           │           │   │       ├── ☕ PaymentServiceTest.java
+│           │           │   │       ├── ☕ WalletServiceIntegrationTest.java
+│           │           │   │       └── ☕ WalletServiceTest.java
+│           │           │   ├── 📁 review
+│           │           │   │   └── 📁 service
+│           │           │   │       ├── ☕ ReviewServiceIntegrationTest.java
+│           │           │   │       └── ☕ ReviewServiceTest.java
+│           │           │   └── 📁 tutor
+│           │           │       └── 📁 service
+│           │           │           ├── ☕ TutorServiceIntegrationTest.java
+│           │           │           └── ☕ TutorServiceTest.java
+│           │           └── ☕ MathmatchApplicationTests.java
+│           └── 📁 resources
+│               └── ⚙️ application-test.yml
+├── 📁 uploads
+├── ⚙️ .gitattributes
+├── ⚙️ .gitignore
+├── 🐳 Dockerfile
+├── ⚙️ docker-compose.yml
+├── 📄 mvnw
+├── 📄 mvnw.cmd
+└── ⚙️ pom.xml
+```
+
 ### Próximo Passo
 
 Gostaria que eu gerasse o **Diagrama Entidade-Relacionamento (DER)** detalhado visualmente ou os **Wireframes textuais** das telas mobile?
