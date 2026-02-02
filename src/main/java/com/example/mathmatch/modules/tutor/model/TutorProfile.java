@@ -1,20 +1,24 @@
 package com.example.mathmatch.modules.tutor.model;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.payment.model.Wallet;
 
 import jakarta.persistence.CascadeType;
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
@@ -33,6 +37,7 @@ import lombok.NoArgsConstructor;
 public class TutorProfile {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY)
@@ -65,11 +70,14 @@ public class TutorProfile {
     @Builder.Default
     private boolean verified = false;
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "tutor_subjects", joinColumns = @JoinColumn(name = "user_id"))
-    @Column(name = "subject")
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+        name = "tutors_subjects_association",
+        joinColumns = @JoinColumn(name = "tutor_id"),
+        inverseJoinColumns = @JoinColumn(name = "subject_id")
+    )
     @Builder.Default
-    private List<String> subjects = new ArrayList<>();
+    private Set<Subject> subjects = new HashSet<>();
 
     @OneToMany(mappedBy = "tutor", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

@@ -63,6 +63,21 @@ public class User implements UserDetails {
     @Column(name = "birth_date")
     private LocalDate birthDate;
     
+    @Column(name = "postal_code")
+    private String postalCode; 
+    
+    @Column(name = "address")
+    private String address; 
+    
+    @Column(name = "address_number")
+    private String addressNumber; 
+    
+    @Column(name = "complement")
+    private String complement;    
+    
+    @Column(name = "province")
+    private String province;
+    
     @CreationTimestamp
     private LocalDateTime createdAt;
     

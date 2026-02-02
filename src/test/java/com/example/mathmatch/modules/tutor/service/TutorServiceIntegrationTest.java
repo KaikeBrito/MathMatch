@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +25,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -41,8 +41,10 @@ import com.example.mathmatch.modules.tutor.dto.AvailabilityRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
+import com.example.mathmatch.modules.tutor.model.Subject;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
+import com.example.mathmatch.modules.tutor.repository.SubjectRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
 
 import jakarta.mail.internet.MimeMessage;
@@ -108,9 +110,9 @@ class TutorServiceIntegrationTest {
     @Autowired private TutorService tutorService;
     @Autowired private TutorProfileRepository tutorProfileRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private SubjectRepository subjectRepository;
     @Autowired private AvailabilitySlotRepository availabilitySlotRepository;
     @Autowired private RedisConnectionFactory redisConnectionFactory;
-    
     @Autowired private CacheManager cacheManager;
 
     @MockitoBean private FileStorageService fileStorageService;
@@ -143,11 +145,14 @@ class TutorServiceIntegrationTest {
                 .build();
         user = userRepository.save(user);
 
+        Subject mathSubject = subjectRepository.findByName("Math")
+                .orElseGet(() -> subjectRepository.save(new Subject(null, "Math")));
+        
         TutorProfile profile = TutorProfile.builder()
                 .user(user)
                 .bio(bio)
                 .hourlyRateCents((int) (hourlyRate * 100))
-                .subjects(List.of("Math"))
+                .subjects(Set.of())
                 .build();
         return tutorProfileRepository.save(profile);
     }
