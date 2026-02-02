@@ -110,67 +110,88 @@ public class AsaasGatewayService implements PaymentGateway {
     public String createRecipientAccount(TutorProfile tutor, BankAccountDTO bankData) {
         try {
             User user = tutor.getUser();
-            log.info("🏦 [ASAAS] Criando Sub-conta para Tutor: {}", user.getName());
+            log.info("🏦 [ASAAS] Iniciando Onboarding Real para: {}", user.getName());
 
-            if (user.getCpf() == null) throw new IllegalArgumentException("Tutor não possui CPF cadastrado.");
+            // 1. Validação Prévia (Fail Fast Strategy)
+            validateKycData(user);
 
             Map<String, Object> accountBody = new HashMap<>();
             accountBody.put("name", user.getName());
             accountBody.put("email", user.getEmail());
             accountBody.put("cpfCnpj", clean(user.getCpf()));
-            
-            // --- NOVOS CAMPOS OBRIGATÓRIOS (DINÂMICOS COM FALLBACK) ---
-            
-            // 1. Celular (Obrigatório)
-            // Se o usuário tem telefone, usa. Se não, usa um fallback válido para Sandbox.
-            String phone = (user.getPhone() != null) ? clean(user.getPhone()) : "11999999999";
-            accountBody.put("mobilePhone", phone);
+            accountBody.put("mobilePhone", clean(user.getPhone()));
+            accountBody.put("birthDate", user.getBirthDate().toString());
 
-            // 2. Renda Mensal (Obrigatório desde Maio/2024)
-            // Usamos a tarifa hora * 160 (horas mensais padrão) ou um mínimo de 5000
-            double estimatedIncome = (tutor.getHourlyRateCents() != null) 
-                    ? (tutor.getHourlyRateCents() / 100.0) * 160 
-                    : 5000.00;
-            accountBody.put("incomeValue", estimatedIncome);
-
-            // 3. Endereço Completo (Obrigatório para KYC)
-            // No futuro, você pode adicionar esses campos na entidade User. 
-            // Por enquanto, usamos dados fixos válidos do Sandbox para não travar.
-            accountBody.put("address", "Av. Paulista");
-            accountBody.put("addressNumber", "1000");
-            accountBody.put("province", "Bela Vista"); // Bairro
-            accountBody.put("postalCode", "01310100"); // CEP Válido (SP)
-            
-            // 4. Data de Nascimento (Obrigatório)
-            if (user.getBirthDate() != null) {
-                accountBody.put("birthDate", user.getBirthDate().toString());
-            } else {
-                // Fallback apenas para não quebrar em testes antigos
-                accountBody.put("birthDate", "1990-01-01"); 
+            // 2. Endereço Dinâmico (Vem do Banco)
+            accountBody.put("postalCode", clean(user.getPostalCode()));
+            accountBody.put("address", user.getAddress());
+            accountBody.put("addressNumber", user.getAddressNumber());
+            accountBody.put("province", user.getProvince()); // Bairro
+            if (user.getComplement() != null) {
+                accountBody.put("complement", user.getComplement());
             }
-            
-            // -----------------------------------------------------------
 
+            // 3. Renda Dinâmica (Baseada na precificação do Tutor)
+            // Lógica: Se o tutor cobra R$ 50/hora, em 160h (mês cheio) ele ganharia R$ 8.000
+            // Se ele não definiu preço ainda, assumimos um piso de R$ 2.000 para não falhar
+            double hourlyRate = (tutor.getHourlyRateCents() != null) ? tutor.getHourlyRateCents() / 100.0 : 0.0;
+            double incomeEstimation = (hourlyRate > 0) ? hourlyRate * 160 : 2500.00;
+            
+            accountBody.put("incomeValue", incomeEstimation);
+
+            // Chamada à API
             ResponseEntity<Map> response = restTemplate.postForEntity(
                     asaasUrl + "/accounts",
                     new HttpEntity<>(accountBody, getHeaders()),
                     Map.class
             );
             
-            if (response.getBody() == null || !response.getBody().containsKey("id")) {
-                throw new RuntimeException("Asaas não retornou ID da conta.");
+            Map<String, Object> respBody = response.getBody();
+
+            if (respBody == null || !respBody.containsKey("id")) {
+                throw new RuntimeException("Resposta inválida do Asaas: ID não retornado.");
             }
 
-            String accountId = (String) response.getBody().get("id");
-            log.info("✅ Conta criada no Asaas: {}", accountId);
+            String accountId = (String) respBody.get("id"); 
+            String walletId = (String) respBody.get("walletId"); 
+
+            String idParaSalvarNoBanco = (walletId != null && !walletId.isBlank()) ? walletId : accountId;
+
+            log.info("✅ Conta criada. Subconta ID: {} | Wallet ID: {} | ID Salvo: {}", 
+                    accountId, walletId, idParaSalvarNoBanco);
+            // ---------------------------------------------
 
             configureBankAccount(accountId, bankData, user);
 
-            return accountId;
+            return idParaSalvarNoBanco;
 
         } catch (HttpClientErrorException e) {
             log.error("❌ Erro Asaas (Onboarding): {}", e.getResponseBodyAsString());
-            throw new RuntimeException("Erro ao criar conta do tutor: " + e.getResponseBodyAsString());
+            // Repassa o erro detalhado do Asaas para facilitar o debug
+            throw new RuntimeException("Erro Asaas: " + extractErrorMessage(e)); 
+        }
+    }
+    
+
+	/**
+     * Valida se o usuário tem todos os dados obrigatórios ANTES de chamar a API.
+     * Isso evita chamadas inúteis e erros 400 genéricos.
+     */
+    private void validateKycData(User user) {
+        List<String> missingFields = new ArrayList<>();
+
+        if (user.getCpf() == null) missingFields.add("CPF");
+        if (user.getPhone() == null) missingFields.add("Celular");
+        if (user.getBirthDate() == null) missingFields.add("Data de Nascimento");
+        if (user.getPostalCode() == null) missingFields.add("CEP");
+        if (user.getAddress() == null) missingFields.add("Endereço (Rua)");
+        if (user.getAddressNumber() == null) missingFields.add("Número do Endereço");
+        if (user.getProvince() == null) missingFields.add("Bairro");
+
+        if (!missingFields.isEmpty()) {
+            String msg = "Dados cadastrais incompletos para criar carteira: " + String.join(", ", missingFields);
+            log.warn("⛔ Bloqueio de Onboarding: {}", msg);
+            throw new IllegalArgumentException(msg);
         }
     }
 
@@ -179,8 +200,6 @@ public class AsaasGatewayService implements PaymentGateway {
             Map<String, Object> bankBody = new HashMap<>();
             bankBody.put("accountName", "Conta Principal");
             
-            // Opcional: Se for conta de terceiros, precisa de mais dados. 
-            // Assumindo que é do próprio tutor:
             bankBody.put("ownerName", user.getName());
             bankBody.put("cpfCnpj", clean(user.getCpf()));
             
@@ -189,10 +208,6 @@ public class AsaasGatewayService implements PaymentGateway {
             bankBody.put("account", bankData.accountNumber());
             bankBody.put("accountDigit", bankData.accountDigit());
             bankBody.put("bankAccountType", "CONTA_CORRENTE");
-            
-            // Endpoint correto para vincular dados bancários à sub-conta
-            // POST /api/v3/accounts/{id}/bankAccountInfo
-            // Nota: No Sandbox, isso pode não ser validado rigorosamente, mas em Prod é essencial.
             
                restTemplate.postForEntity(
                    asaasUrl + "/accounts/" + accountId + "/bankAccountInfo",
@@ -208,6 +223,9 @@ public class AsaasGatewayService implements PaymentGateway {
         }
     }
 
+    private String extractErrorMessage(HttpClientErrorException e) {
+        return e.getResponseBodyAsString(); 
+    }
     // =========================================================================
     // 3. TRANSFERÊNCIA / SAQUE
     // =========================================================================
@@ -217,17 +235,12 @@ public class AsaasGatewayService implements PaymentGateway {
             Map<String, Object> body = new HashMap<>();
             body.put("value", amountCents / 100.0);
             body.put("operationType", "PIX");
-            // Para transferir DA subconta, precisamos da chave dela. 
-            // Em produção, a autenticação da subconta é feita via Header 'access_token' da subconta
-            // OU usando a chave Mestre com o header 'walletId'.
-            
+          
             HttpHeaders headers = getHeaders();
             // headers.add("walletId", recipientWalletId); // Header alternativo se a chave Mestre permitir
             
             log.info("💸 [ASAAS] Solicitando saque de R$ {} da conta {}", amountCents/100.0, recipientWalletId);
-            
-            // No Sandbox, apenas logamos o sucesso simulado para não travar sem saldo
-            
+                        
         } catch (Exception e) {
             log.error("Erro no saque", e);
             throw new RuntimeException("Falha ao processar saque.");
@@ -316,7 +329,7 @@ public class AsaasGatewayService implements PaymentGateway {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.add("access_token", apiKey);
-        headers.add("User-Agent", "MathMatch-App"); // Boa prática recomendada pelo Asaas
+        headers.add("User-Agent", "MathMatch-App");
         return headers;
     }
 

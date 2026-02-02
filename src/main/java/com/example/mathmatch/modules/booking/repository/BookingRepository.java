@@ -37,7 +37,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
            "JOIN FETCH b.tutor t " +
            "JOIN FETCH t.user tu " +
            "WHERE tu.id = :tutorUserId " +
-           "ORDER BY s.startTime DESC") // Adicionei ordenação para ficar mais útil
+           "ORDER BY s.startTime DESC")
     List<Booking> findAllByTutorUserId(@Param("tutorUserId") UUID tutorUserId);
 
     /**
@@ -75,17 +75,72 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findAllByStatusAndCreatedAtBefore(BookingStatus status, LocalDateTime dateTime);
 
     /**
+     * Busca aulas FUTURAS do aluno (Ordenadas da mais próxima para a mais distante).
+     */
+    @Query("SELECT b FROM Booking b " +
+           "JOIN FETCH b.tutor t " +
+           "JOIN FETCH t.user " +
+           "JOIN FETCH b.slot s " +
+           "WHERE b.student.id = :studentId " +
+           "AND s.startTime >= :now " +
+           "ORDER BY s.startTime ASC")  
+    List<Booking> findUpcomingByStudentId(@Param("studentId") UUID studentId, 
+                                          @Param("now") LocalDateTime now);
+
+    /**
+     * Busca aulas PASSADAS do aluno (Ordenadas da mais recente para a mais antiga).
+     */
+    @Query("SELECT b FROM Booking b " +
+           "JOIN FETCH b.tutor t " +
+           "JOIN FETCH t.user " +
+           "JOIN FETCH b.slot s " +
+           "WHERE b.student.id = :studentId " +
+           "AND s.startTime < :now " + 
+           "ORDER BY s.startTime DESC") 
+    List<Booking> findPastByStudentId(@Param("studentId") UUID studentId, 
+                                      @Param("now") LocalDateTime now);
+    /**
+     * Busca aulas FUTURAS do tutor.
+     */
+    @Query("SELECT b FROM Booking b " +
+           "JOIN FETCH b.student st " +
+           "JOIN FETCH b.slot s " +
+           "JOIN FETCH b.tutor t " +
+           "JOIN FETCH t.user tu " +
+           "WHERE tu.id = :tutorUserId " +
+           "AND s.startTime >= :now " +
+           "ORDER BY s.startTime ASC")
+    List<Booking> findUpcomingByTutorUserId(@Param("tutorUserId") UUID tutorUserId, 
+                                            @Param("now") LocalDateTime now);
+
+    /**
+     * Busca aulas PASSADAS do tutor.
+     */
+    @Query("SELECT b FROM Booking b " +
+           "JOIN FETCH b.student st " +
+           "JOIN FETCH b.slot s " +
+           "JOIN FETCH b.tutor t " +
+           "JOIN FETCH t.user tu " +
+           "WHERE tu.id = :tutorUserId " +
+           "AND s.startTime < :now " +
+           "ORDER BY s.startTime DESC")
+    List<Booking> findPastByTutorUserId(@Param("tutorUserId") UUID tutorUserId, 
+                                        @Param("now") LocalDateTime now); 
+   
+    /**
      * Verifica se já houve interação anterior entre aluno e tutor.
      * Útil para regras de negócio (ex: permitir avaliação).
      */
     @Query("SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END " +
-           "FROM Booking b WHERE b.student.id = :studentId AND b.tutor.id = :tutorId")
+    		"FROM Booking b WHERE b.student.id = :studentId AND b.tutor.id = :tutorId")
     boolean existsByStudentAndTutor(@Param("studentId") UUID studentId, @Param("tutorId") UUID tutorId);
-
+    
     @Query("SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END " +
-           "FROM Booking b " +
-           "WHERE ((b.student.id = :user1 AND b.tutor.user.id = :user2) " +
-           "    OR (b.student.id = :user2 AND b.tutor.user.id = :user1)) " +
-           "AND b.status IN ('CONFIRMED', 'PENDING_PAYMENT', 'COMPLETED')")
+    		"FROM Booking b " +
+    		"WHERE ((b.student.id = :user1 AND b.tutor.user.id = :user2) " +
+    		"    OR (b.student.id = :user2 AND b.tutor.user.id = :user1)) " +
+    		"AND b.status IN ('CONFIRMED', 'PENDING_PAYMENT', 'COMPLETED')")
     boolean hasActiveInteraction(@Param("user1") UUID user1, @Param("user2") UUID user2);
 }
+
+

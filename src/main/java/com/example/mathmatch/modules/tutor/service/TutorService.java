@@ -1,8 +1,9 @@
 package com.example.mathmatch.modules.tutor.service;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -23,8 +24,10 @@ import com.example.mathmatch.modules.tutor.dto.AvailabilityResponse;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
+import com.example.mathmatch.modules.tutor.model.Subject;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
+import com.example.mathmatch.modules.tutor.repository.SubjectRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,7 @@ public class TutorService {
 
     private final TutorProfileRepository tutorProfileRepository;
     private final AvailabilitySlotRepository availabilitySlotRepository;
+    private final SubjectRepository subjectRepository;
     private final FileStorageService fileStorageService;
 
     @Transactional
@@ -47,8 +51,18 @@ public class TutorService {
 
         if (request.bio() != null) profile.setBio(request.bio());
         if (request.hourlyRateCents() != null) profile.setHourlyRateCents(request.hourlyRateCents());
-        if (request.subjects() != null) profile.setSubjects(new ArrayList<>(request.subjects()));
-        
+        if (request.subjects() != null && !request.subjects().isEmpty()) {
+            Set<Subject> subjectsFound = subjectRepository.findAllByNameIn(request.subjects());
+            
+            if (subjectsFound.size() != request.subjects().size()) {
+                log.warn("Algumas matérias enviadas não foram encontradas no catálogo.");
+            }
+            
+            profile.setSubjects(subjectsFound);
+        } else if (request.subjects() != null && request.subjects().isEmpty()) {
+            profile.setSubjects(new HashSet<>());
+        }
+
         TutorProfile savedProfile = tutorProfileRepository.save(profile);
         return mapToResponse(savedProfile);
     }
@@ -83,9 +97,7 @@ public class TutorService {
     @Transactional(readOnly = true)
     @Cacheable(value = "tutors", key = "#userId")
     public TutorResponse getProfile(UUID userId) {
-        
         log.info("Buscando perfil no Banco de Dados para ID: {}", userId); 
-        
         TutorProfile profile = tutorProfileRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tutor não encontrado"));
         return mapToResponse(profile);
@@ -103,7 +115,7 @@ public class TutorService {
     @Cacheable(value = "tutor-slots", key = "#userId")
     public List<AvailabilityResponse> getAvailableSlots(UUID userId) {
         return availabilitySlotRepository.findAllByTutorIdAndStartTimeAfterAndIsBookedFalseOrderByStartTime(
-        		userId, LocalDateTime.now()
+                userId, LocalDateTime.now()
                 ).stream()
                 .map(slot -> AvailabilityResponse.builder()
                         .id(slot.getId())
@@ -177,12 +189,15 @@ public class TutorService {
                 .name(profile.getUser().getName())
                 .bio(profile.getBio())
                 .hourlyRateCents(profile.getHourlyRateCents() != null ? profile.getHourlyRateCents().longValue() : null)
-                .subjects(profile.getSubjects() != null ? new ArrayList<>(profile.getSubjects()) : null)
+                .subjects(profile.getSubjects() != null ? 
+                    profile.getSubjects().stream()
+                           .map(subject -> subject.getName())
+                           .collect(Collectors.toList()) 
+                    : null)                
                 .verified(profile.isVerified())
                 .photoUrl(profile.getPhotoUrl()) 
                 .rating(profile.getAverageRating()) 
                 .reviews(profile.getReviewCount())
                 .build();
     }
-
 }

@@ -3,6 +3,7 @@ package com.example.mathmatch.modules.tutor.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -32,8 +34,10 @@ import com.example.mathmatch.modules.tutor.dto.AvailabilityRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
+import com.example.mathmatch.modules.tutor.model.Subject;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
+import com.example.mathmatch.modules.tutor.repository.SubjectRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,6 +48,7 @@ class TutorServiceTest {
 
     @Mock private TutorProfileRepository tutorProfileRepository;
     @Mock private AvailabilitySlotRepository availabilitySlotRepository;
+    @Mock private SubjectRepository subjectRepository;
     @Mock private FileStorageService fileStorageService;
 
     @Test
@@ -63,14 +68,26 @@ class TutorServiceTest {
         existingProfile.setId(tutorId);
         existingProfile.setUser(user);
         existingProfile.setBio("Velha Bio");
-
+        
+        Subject physicsSubject = new Subject(tutorId, "Physics"); 
+        
         when(tutorProfileRepository.findById(tutorId)).thenReturn(Optional.of(existingProfile));
-        when(tutorProfileRepository.save(any(TutorProfile.class))).thenAnswer(i -> i.getArguments()[0]);
+        when(subjectRepository.findAllByNameIn(anyList())).thenReturn(Set.of(physicsSubject)); 
+        
+        when(tutorProfileRepository.save(any(TutorProfile.class))).thenAnswer(i -> {
+            TutorProfile p = i.getArgument(0);
+            p.setSubjects(Set.of(physicsSubject)); 
+            return p;
+        });
 
         TutorResponse response = tutorService.updateProfile(tutorId, request);
 
         assertEquals("Bio Nova", response.bio());
         assertEquals(5000, response.hourlyRateCents());
+        
+        assertEquals(1, response.subjects().size());
+        assertEquals("Physics", response.subjects().get(0));
+        
         verify(tutorProfileRepository).save(existingProfile);
     }
 

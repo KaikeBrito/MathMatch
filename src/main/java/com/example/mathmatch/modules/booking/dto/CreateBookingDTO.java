@@ -1,8 +1,11 @@
 package com.example.mathmatch.modules.booking.dto;
 
-import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 
+import jakarta.validation.constraints.NotNull;
+import lombok.Builder;
+
+@Builder
 public record CreateBookingDTO(
     @NotNull(message = "O ID do slot é obrigatório")
     UUID slotId,

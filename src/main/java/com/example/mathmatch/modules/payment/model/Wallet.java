@@ -58,7 +58,7 @@ public class Wallet {
     @Builder.Default
     private Integer balanceCents = 0;
 
-    @Enumerated(EnumType.STRING) // CORREÇÃO: Usar Enum, não String
+    @Enumerated(EnumType.STRING) 
     private WalletGatewayStatus gatewayStatus;
     
     private String gatewayAccountId;

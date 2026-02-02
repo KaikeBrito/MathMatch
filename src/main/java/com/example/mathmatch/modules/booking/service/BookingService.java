@@ -2,6 +2,7 @@ package com.example.mathmatch.modules.booking.service;
 
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
+import com.example.mathmatch.modules.booking.dto.BookingHistoryDTO;
 import com.example.mathmatch.modules.booking.dto.BookingResponseDTO;
 import com.example.mathmatch.modules.booking.dto.CreateBookingDTO;
 import com.example.mathmatch.modules.booking.model.Booking;
@@ -106,6 +107,52 @@ public class BookingService {
                 .collect(Collectors.toList());
     }
     
+    /**
+     * Retorna o histórico do ALUNO separado em Futuras e Passadas.
+     */
+    @Transactional(readOnly = true)
+    public BookingHistoryDTO getStudentBookingHistory(UUID studentId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        List<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByStudentId(studentId, now)
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+
+        List<BookingResponseDTO> history = bookingRepository.findPastByStudentId(studentId, now)
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+
+        return BookingHistoryDTO.builder()
+                .upcoming(upcoming)
+                .history(history)
+                .build();
+    }
+
+    /**
+     * Retorna o histórico do TUTOR separado em Futuras e Passadas.
+     */
+    @Transactional(readOnly = true)
+    public BookingHistoryDTO getTutorBookingHistory(UUID tutorUserId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        List<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByTutorUserId(tutorUserId, now)
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+
+        List<BookingResponseDTO> history = bookingRepository.findPastByTutorUserId(tutorUserId, now)
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+
+        return BookingHistoryDTO.builder()
+                .upcoming(upcoming)
+                .history(history)
+                .build();
+    }
+    
     private BookingResponseDTO mapToResponse(Booking booking) {
         return BookingResponseDTO.builder()
                 .id(booking.getId())
@@ -115,7 +162,7 @@ public class BookingService {
                 .endTime(booking.getSlot().getEndTime())
                 .priceCents(booking.getPriceAtBookingCents())
                 .status(booking.getStatus())
-                .meetingUrl(booking.getStatus() == BookingStatus.CONFIRMED ? booking.getMeetingUrl() : null)
+                .meetingUrl(booking.getStatus() == BookingStatus.CONFIRMED && booking.getSlot().getEndTime().isAfter(LocalDateTime.now()) ? booking.getMeetingUrl() : null)
                 .build();
     }
 }
