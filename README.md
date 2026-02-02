@@ -84,6 +84,10 @@ graph LR
 
 ### 3. Modelo de Dados Simplificado (Schema Relacional)
 
+Diagrama Entidade-Relacionamento (DER)
+Abaixo encontra-se a representação visual completa das tabelas e relacionamentos do banco de dados.
+![Diagrama Entidade-Relacionamento](uploads/assets/matchMathDragram.png)
+
 Principais tabelas e relacionamentos para o MVP:
 
 1. **`users`**:
