@@ -18,8 +18,8 @@ spring:
 
   data:
     redis:
-      host: ${REDIS_HOST}
-      port: ${REDIS_PORT}
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
 
   session:
     store-type: redis
@@ -49,9 +49,9 @@ spring:
 application:
   security:
     jwt:
-      secret-key: ${APPLICATION_SECURITY_JWT_SECRET_KEY}
-      expiration: ${APPLICATION_SECURITY_JWT_EXPIRATION}
-      refresh-token: ${APPLICATION_SECURITY_JWT_REFRESH_EXPIRATION}
+      secret-key: ${JWT_SECRET_KEY}
+      expiration: ${JWT_EXPIRATION}
+      refresh-token: ${JWT_REFRESH_EXPIRATION}
 
   api:
     base-url: http://localhost:8080
