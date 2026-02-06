@@ -27,6 +27,7 @@
 		<url/>
 	</scm>
 	<properties>
+	  	<sonar.organization>kaikebrito</sonar.organization>
 		<java.version>17</java.version>
 	</properties>
 	<dependencies>

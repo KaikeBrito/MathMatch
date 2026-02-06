@@ -39,6 +39,7 @@ import com.example.mathmatch.modules.payment.model.WalletTransaction;
 import com.example.mathmatch.modules.payment.repository.PaymentRepository;
 import com.example.mathmatch.modules.payment.repository.WalletRepository;
 import com.example.mathmatch.modules.payment.repository.WalletTransactionRepository;
+import com.example.mathmatch.shared.utils.DateUtils;
 
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -180,7 +181,11 @@ public class PaymentService {
             String expectedSignature = HexFormat.of().formatHex(hash);
 
             if (!expectedSignature.equals(signatureHeader)) { 
-                log.error("🚨 Assinatura de Webhook Inválida! IP Suspeito.");
+                log.error("🚨 [SEGURANÇA] Assinatura de Webhook Inválida!");
+                log.error("   ➡️ Recebido (Header): {}", signatureHeader);
+                log.error("   ➡️ Calculado (Local): {}", expectedSignature);
+                log.error("   💡 Dica: Verifique se 'application.payment.webhook-secret' no YML é igual ao Token de Webhook no Painel do Asaas.");
+                
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Assinatura inválida");
             }
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
@@ -233,7 +238,6 @@ public class PaymentService {
         paymentRepository.save(payment);
         bookingRepository.save(booking);
 
-        // ... (lógica da Wallet aqui) ...
         Wallet wallet = walletRepository.findByTutorIdWithLock(booking.getTutor().getId())
                 .orElseThrow(() -> new IllegalStateException("Carteira não encontrada."));
         wallet.deposit(payment.getNetAmountCents());
@@ -251,19 +255,18 @@ public class PaymentService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                // Aqui o Payment ID já existe garantido no banco para qualquer thread ler
                 invoiceService.generatePlatformInvoice(payment);
                 
                 log.info("📄 Solicitação de NF enviada (Async) para Pagamento {}", payment.getId());
             }
         });
-
+        String formattedDate = DateUtils.formatDateTime(booking.getSlot().getStartTime());
         try {
             notificationService.sendPaymentConfirmation(
                     booking.getStudent().getEmail(),
                     booking.getStudent().getName(),
                     booking.getTutor().getUser().getName(),
-                    booking.getSlot().getStartTime().toString(),
+                    formattedDate,
                     videoLink
             );
         } catch (Exception e) {
