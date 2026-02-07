@@ -58,7 +58,7 @@ class InvoiceServiceTest {
                 .thenReturn("NF-123456");
 
         // Act
-        invoiceService.generatePlatformInvoice(payment);
+        invoiceService.generatePlatformInvoice(payment.getId());
 
         // Assert
         // Verifica se o save foi chamado 2 vezes (1ª PROCESSING, 2ª ISSUED)
@@ -90,7 +90,7 @@ class InvoiceServiceTest {
                 .when(invoiceGateway).issueInvoice(any(Invoice.class), any(User.class));
 
         // Act
-        invoiceService.generatePlatformInvoice(payment);
+        invoiceService.generatePlatformInvoice(payment.getId());
 
         // Assert
         verify(invoiceRepository, times(2)).save(invoiceCaptor.capture());

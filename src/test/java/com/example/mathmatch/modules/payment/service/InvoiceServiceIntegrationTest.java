@@ -163,7 +163,7 @@ class InvoiceServiceIntegrationTest {
 
     	doReturn("EXT-REF-999").when(invoiceGateway).issueInvoice(any(), any());
 
-        invoiceService.generatePlatformInvoice(savedPayment);
+        invoiceService.generatePlatformInvoice(savedPayment.getId());
 
         Awaitility.await()
             .atMost(2, TimeUnit.SECONDS)
@@ -181,7 +181,7 @@ class InvoiceServiceIntegrationTest {
     void shouldSetErrorStatusAsyncWhenGatewayFails() {
         doThrow(new RuntimeException("Gateway Down")).when(invoiceGateway).issueInvoice(any(), any());
 
-        invoiceService.generatePlatformInvoice(savedPayment);
+        invoiceService.generatePlatformInvoice(savedPayment.getId());
 
         Awaitility.await()
             .atMost(2, TimeUnit.SECONDS)

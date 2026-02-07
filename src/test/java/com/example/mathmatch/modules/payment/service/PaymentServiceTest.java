@@ -1,5 +1,35 @@
 package com.example.mathmatch.modules.payment.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
@@ -13,32 +43,14 @@ import com.example.mathmatch.modules.payment.enums.PaymentMethod;
 import com.example.mathmatch.modules.payment.enums.PaymentStatus;
 import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
-import com.example.mathmatch.modules.payment.model.*;
+import com.example.mathmatch.modules.payment.model.Payment;
+import com.example.mathmatch.modules.payment.model.Wallet;
+import com.example.mathmatch.modules.payment.model.WalletTransaction;
 import com.example.mathmatch.modules.payment.repository.PaymentRepository;
 import com.example.mathmatch.modules.payment.repository.WalletRepository;
 import com.example.mathmatch.modules.payment.repository.WalletTransactionRepository;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
-import com.example.mathmatch.modules.auth.model.User;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
-import org.springframework.test.util.ReflectionTestUtils;
-
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.Optional;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
@@ -68,6 +80,9 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setup() {
+    	
+    	TransactionSynchronizationManager.initSynchronization();
+    	
         ReflectionTestUtils.setField(paymentService, "platformFeePercentage", 0.10);
         ReflectionTestUtils.setField(paymentService, "webhookSecret", "secret");
 
@@ -105,6 +120,10 @@ class PaymentServiceTest {
                 .build();
     }
 
+    @AfterEach
+    void tearDown() {
+        TransactionSynchronizationManager.clearSynchronization();
+    }
     @Test
     @DisplayName("Deve iniciar pagamento com sucesso e calcular taxas corretamente")
     void shouldInitPaymentSuccessfully() {
@@ -178,6 +197,8 @@ class PaymentServiceTest {
 
         paymentService.processWebhook(event, validSignature, payload);
 
+        triggerAfterCommit();
+        
         assertEquals(PaymentStatus.APPROVED, payment.getStatus());
         assertEquals(BookingStatus.CONFIRMED, booking.getStatus());
         assertEquals("https://meet.jit.si/link", booking.getMeetingUrl());
@@ -186,7 +207,7 @@ class PaymentServiceTest {
         assertEquals(9000, wallet.getBalanceCents());
         verify(walletRepository).save(wallet);
         verify(walletTransactionRepository).save(any(WalletTransaction.class));
-        verify(invoiceService).generatePlatformInvoice(payment);
+        verify(invoiceService).generatePlatformInvoice(payment.getId());
     }
 
     // Helper para gerar assinatura HMAC válida para o teste
@@ -197,6 +218,17 @@ class PaymentServiceTest {
             return java.util.HexFormat.of().formatHex(mac.doFinal(data.getBytes()));
         } catch (Exception e) {
             throw new RuntimeException(e);
+        }
+    }
+    /**
+     * Método auxiliar para disparar manualmente os eventos de sincronização de transação
+     * que ficariam pendentes em um teste unitário sem banco real.
+     */
+    private void triggerAfterCommit() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCommit();
+            }
         }
     }
 }
