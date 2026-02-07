@@ -255,7 +255,7 @@ public class PaymentService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                invoiceService.generatePlatformInvoice(payment);
+                invoiceService.generatePlatformInvoice(payment.getId());
                 
                 log.info("📄 Solicitação de NF enviada (Async) para Pagamento {}", payment.getId());
             }
