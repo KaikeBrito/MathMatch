@@ -206,8 +206,10 @@ class TutorServiceIntegrationTest {
         // Popula cache inicial
         tutorService.getProfile(userId);
         Cache cache = cacheManager.getCache("tutors");
-        assertThat(cache.get(userId)).isNotNull(); // Verifica se populou
+        assertThat(cache).isNotNull(); // Verifica se populou
 
+        assertThat(cache.get(userId)).isNotNull();
+        
         // Atualiza Perfil
         TutorProfileRequest updateRequest = TutorProfileRequest.builder()
                 .bio("Bio Nova")
