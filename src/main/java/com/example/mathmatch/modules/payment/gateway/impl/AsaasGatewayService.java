@@ -42,6 +42,12 @@ public class AsaasGatewayService implements PaymentGateway {
 
     private final RestTemplate restTemplate = new RestTemplate();
 
+    private static final String FIELD_CPF_CNPJ = "cpfCnpj";
+    private static final String FIELD_ID = "id";
+    private static final String FIELD_NAME = "name";
+    private static final String FIELD_EMAIL = "email";
+    private static final String FIELD_MOBILE_PHONE = "mobilePhone";
+
     // =========================================================================
     // 1. CRIAÇÃO DE TRANSAÇÃO (COM SPLIT)
     // =========================================================================
@@ -79,7 +85,7 @@ public class AsaasGatewayService implements PaymentGateway {
             Map<String, Object> respBody = response.getBody();
 
             if (respBody != null && response.getStatusCode().is2xxSuccessful()) {
-                String idAsaas = (String) respBody.get("id");
+                String idAsaas = (String) respBody.get(FIELD_ID);
                 String bankSlipUrl = (String) respBody.get("bankSlipUrl"); 
                 String qrCodePayload = getPixQrCode(idAsaas); 
                 
@@ -116,10 +122,10 @@ public class AsaasGatewayService implements PaymentGateway {
             validateKycData(user);
 
             Map<String, Object> accountBody = new HashMap<>();
-            accountBody.put("name", user.getName());
-            accountBody.put("email", user.getEmail());
-            accountBody.put("cpfCnpj", clean(user.getCpf()));
-            accountBody.put("mobilePhone", clean(user.getPhone()));
+            accountBody.put(FIELD_NAME, user.getName());
+            accountBody.put(FIELD_EMAIL, user.getEmail());
+            accountBody.put(FIELD_CPF_CNPJ, clean(user.getCpf()));
+            accountBody.put(FIELD_MOBILE_PHONE, clean(user.getPhone()));
             accountBody.put("birthDate", user.getBirthDate().toString());
 
             // 2. Endereço Dinâmico (Vem do Banco)
@@ -132,8 +138,6 @@ public class AsaasGatewayService implements PaymentGateway {
             }
 
             // 3. Renda Dinâmica (Baseada na precificação do Tutor)
-            // Lógica: Se o tutor cobra R$ 50/hora, em 160h (mês cheio) ele ganharia R$ 8.000
-            // Se ele não definiu preço ainda, assumimos um piso de R$ 2.000 para não falhar
             double hourlyRate = (tutor.getHourlyRateCents() != null) ? tutor.getHourlyRateCents() / 100.0 : 0.0;
             double incomeEstimation = (hourlyRate > 0) ? hourlyRate * 160 : 2500.00;
             
@@ -148,11 +152,11 @@ public class AsaasGatewayService implements PaymentGateway {
             
             Map<String, Object> respBody = response.getBody();
 
-            if (respBody == null || !respBody.containsKey("id")) {
+            if (respBody == null || !respBody.containsKey(FIELD_ID)) {
                 throw new RuntimeException("Resposta inválida do Asaas: ID não retornado.");
             }
 
-            String accountId = (String) respBody.get("id"); 
+            String accountId = (String) respBody.get(FIELD_ID); 
             String walletId = (String) respBody.get("walletId"); 
 
             String idParaSalvarNoBanco = (walletId != null && !walletId.isBlank()) ? walletId : accountId;
@@ -167,16 +171,10 @@ public class AsaasGatewayService implements PaymentGateway {
 
         } catch (HttpClientErrorException e) {
             log.error("❌ Erro Asaas (Onboarding): {}", e.getResponseBodyAsString());
-            // Repassa o erro detalhado do Asaas para facilitar o debug
             throw new RuntimeException("Erro Asaas: " + extractErrorMessage(e)); 
         }
     }
     
-
-	/**
-     * Valida se o usuário tem todos os dados obrigatórios ANTES de chamar a API.
-     * Isso evita chamadas inúteis e erros 400 genéricos.
-     */
     private void validateKycData(User user) {
         List<String> missingFields = new ArrayList<>();
 
@@ -201,7 +199,7 @@ public class AsaasGatewayService implements PaymentGateway {
             bankBody.put("accountName", "Conta Principal");
             
             bankBody.put("ownerName", user.getName());
-            bankBody.put("cpfCnpj", clean(user.getCpf()));
+            bankBody.put(FIELD_CPF_CNPJ, clean(user.getCpf()));
             
             bankBody.put("bankCode", bankData.bankCode());
             bankBody.put("agency", bankData.agency());
@@ -215,17 +213,18 @@ public class AsaasGatewayService implements PaymentGateway {
                    Map.class
                );
          
-            
             log.info("ℹ️ Dados bancários vinculados internamente.");
 
         } catch (Exception e) {
-            log.warn("Falha ao configurar dados bancários na API (Não bloqueante): {}", e.getMessage());
+            // CORREÇÃO: Passando 'e' inteiro para logar a stack trace
+            log.warn("Falha ao configurar dados bancários na API (Não bloqueante)", e);
         }
     }
 
     private String extractErrorMessage(HttpClientErrorException e) {
         return e.getResponseBodyAsString(); 
     }
+
     // =========================================================================
     // 3. TRANSFERÊNCIA / SAQUE
     // =========================================================================
@@ -237,7 +236,6 @@ public class AsaasGatewayService implements PaymentGateway {
             body.put("operationType", "PIX");
           
             HttpHeaders headers = getHeaders();
-            // headers.add("walletId", recipientWalletId); // Header alternativo se a chave Mestre permitir
             
             log.info("💸 [ASAAS] Solicitando saque de R$ {} da conta {}", amountCents/100.0, recipientWalletId);
                         
@@ -265,7 +263,7 @@ public class AsaasGatewayService implements PaymentGateway {
             String cpfLimpio = clean(student.getCpf());
             
             ResponseEntity<Map> searchResponse = restTemplate.exchange(
-                asaasUrl + "/customers?cpfCnpj=" + cpfLimpio,
+                asaasUrl + "/customers?" + FIELD_CPF_CNPJ + "=" + cpfLimpio,
                 HttpMethod.GET,
                 new HttpEntity<>(getHeaders()),
                 Map.class
@@ -275,11 +273,12 @@ public class AsaasGatewayService implements PaymentGateway {
             if (body != null && body.containsKey("data")) {
                 List<Map> data = (List<Map>) body.get("data");
                 if (!data.isEmpty()) {
-                    return (String) data.get(0).get("id");
+                    return (String) data.get(0).get(FIELD_ID);
                 }
             }
         } catch (Exception e) {
-            log.warn("Erro na busca de cliente, criando novo...");
+            // CORREÇÃO: Passando 'e' inteiro para não perder o erro caso dê falha real de comunicação
+            log.warn("Erro na busca de cliente, criando novo...", e);
         }
 
         return createNewCustomer(student);
@@ -287,12 +286,12 @@ public class AsaasGatewayService implements PaymentGateway {
 
     private String createNewCustomer(User student) {
         Map<String, Object> customerMap = new HashMap<>();
-        customerMap.put("name", student.getName());
-        customerMap.put("email", student.getEmail());
-        customerMap.put("cpfCnpj", clean(student.getCpf()));
+        customerMap.put(FIELD_NAME, student.getName());
+        customerMap.put(FIELD_EMAIL, student.getEmail());
+        customerMap.put(FIELD_CPF_CNPJ, clean(student.getCpf()));
         
         if (student.getPhone() != null) {
-            customerMap.put("mobilePhone", clean(student.getPhone()));
+            customerMap.put(FIELD_MOBILE_PHONE, clean(student.getPhone()));
         }
 
         try {
@@ -301,7 +300,7 @@ public class AsaasGatewayService implements PaymentGateway {
                     new HttpEntity<>(customerMap, getHeaders()), 
                     Map.class
             );
-            return (String) response.getBody().get("id");
+            return (String) response.getBody().get(FIELD_ID);
         } catch (HttpClientErrorException e) {
             log.error("Erro ao criar cliente Asaas: {}", e.getResponseBodyAsString());
             throw new RuntimeException("Falha ao cadastrar aluno: " + e.getResponseBodyAsString());
@@ -320,7 +319,8 @@ public class AsaasGatewayService implements PaymentGateway {
                 return (String) response.getBody().get("payload");
             }
         } catch (Exception e) {
-            log.warn("Erro ao pegar Payload Pix: {}", e.getMessage());
+            // CORREÇÃO: Mantendo log sem engolir stack trace
+            log.warn("Erro ao pegar Payload Pix", e);
         }
         return null;
     }

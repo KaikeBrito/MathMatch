@@ -20,26 +20,31 @@ public class WebhookController {
     private final PaymentService paymentService;
     private final ObjectMapper objectMapper;
 
+    private static final String FIELD_ID = "id";
+    private static final String FIELD_OBJECT = "object";
+    private static final String FIELD_STATUS = "status";
+    private static final String EVENT_UNKNOWN = "UNKNOWN";
+
     /**
      * Este endpoint deve ser PÚBLICO (permitAll no SecurityConfig).
      * Recebe notificações do Gateway de Pagamento.
      */
     @PostMapping("/payment")
     public ResponseEntity<Void> handlePaymentWebhook(
-    		@RequestHeader(value = "asaas-request-signature", required = false) String signature,
-    		@RequestBody String rawPayload
+            @RequestHeader(value = "asaas-request-signature", required = false) String signature,
+            @RequestBody String rawPayload
     ) {
         try {
             JsonNode rootNode = objectMapper.readTree(rawPayload);
 
-            String eventId = getText(rootNode, "id", UUID.randomUUID().toString());
-            String eventType = getText(rootNode, "type", "UNKNOWN");
+            String eventId = getText(rootNode, FIELD_ID, UUID.randomUUID().toString());
+            String eventType = getText(rootNode, "type", EVENT_UNKNOWN);
             
             JsonNode dataNode = rootNode.has("data") ? rootNode.get("data") : rootNode;
             
-            String externalReference = getText(dataNode, "id", null);
-            if (externalReference == null && dataNode.has("object")) {
-                externalReference = getText(dataNode.get("object"), "id", null);
+            String externalReference = getText(dataNode, FIELD_ID, null);
+            if (externalReference == null && dataNode.has(FIELD_OBJECT)) {
+                externalReference = getText(dataNode.get(FIELD_OBJECT), FIELD_ID, null);
             }
 
             String accountId = getText(rootNode, "account", null);
@@ -47,12 +52,12 @@ public class WebhookController {
                 accountId = getText(dataNode, "account_id", null);
             }
 
-            String payloadStatus = getText(dataNode, "status", null);
-            if (payloadStatus == null && dataNode.has("object")) {
-                payloadStatus = getText(dataNode.get("object"), "status", null);
+            String payloadStatus = getText(dataNode, FIELD_STATUS, null);
+            if (payloadStatus == null && dataNode.has(FIELD_OBJECT)) {
+                payloadStatus = getText(dataNode.get(FIELD_OBJECT), FIELD_STATUS, null);
             }
 
-            if ("UNKNOWN".equals(eventType) || externalReference == null) {
+            if (EVENT_UNKNOWN.equals(eventType) || externalReference == null) {
                 log.warn("⚠️ Webhook ignorado: Payload incompleto. Type: {}, Ref: {}", eventType, externalReference);
                 return ResponseEntity.ok().build(); 
             }
@@ -60,19 +65,19 @@ public class WebhookController {
             log.info("🔔 [WEBHOOK] Evento: {} | Ref: {} | Acc: {}", eventType, externalReference, accountId);
 
             WebhookEvent event = WebhookEvent.builder()
-	            .id(eventId)
-	            .eventType(eventType)
-	            .externalId(externalReference)
-	            .accountId(accountId)
-	            .payloadStatus(payloadStatus)
-	            .build(); 
+                .id(eventId)
+                .eventType(eventType)
+                .externalId(externalReference)
+                .accountId(accountId)
+                .payloadStatus(payloadStatus)
+                .build(); 
             
             paymentService.processWebhook(event, signature, rawPayload);
 
             return ResponseEntity.ok().build();
 
         } catch (Exception e) {
-            log.error("🔥 Erro ao processar webhook: {}", e.getMessage());
+            log.error("🔥 Erro ao processar webhook", e);
             return ResponseEntity.badRequest().build();
         }
     }

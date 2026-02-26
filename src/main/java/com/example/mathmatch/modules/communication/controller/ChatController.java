@@ -32,6 +32,9 @@ public class ChatController {
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatService chatService;
     private final AuthHelper authHelper;
+    
+    private static final String QUEUE_MESSAGES_DESTINATION = "/queue/messages";
+    
     /**
      * Endpoint REST para envio de mensagem (Fallback e Documentação).
      * URL: POST /api/v1/messages
@@ -47,13 +50,13 @@ public class ChatController {
 
         messagingTemplate.convertAndSendToUser(
                 savedMsg.getRecipient().toString(), 
-                "/queue/messages",                      
+                QUEUE_MESSAGES_DESTINATION,            
                 savedMsg                               
         );
         
         messagingTemplate.convertAndSendToUser(
                 savedMsg.getSender().toString(), 
-                "/queue/messages",                      
+                QUEUE_MESSAGES_DESTINATION,            
                 savedMsg                               
         );
 
@@ -75,14 +78,14 @@ public class ChatController {
 
         messagingTemplate.convertAndSendToUser(
                 savedMsg.getRecipient().toString(), 
-                "/queue/messages",                    
-                savedMsg                              
+                QUEUE_MESSAGES_DESTINATION,            
+                savedMsg                               
         );
-
+        
         messagingTemplate.convertAndSendToUser(
-                savedMsg.getSender().toString(),
-                "/queue/messages",
-                savedMsg
+                savedMsg.getSender().toString(), 
+                QUEUE_MESSAGES_DESTINATION,          
+                savedMsg                               
         );
     }
 
