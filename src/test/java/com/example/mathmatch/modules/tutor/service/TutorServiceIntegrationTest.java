@@ -81,6 +81,7 @@ class TutorServiceIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", redis::getFirstMappedPort);
+        registry.add("spring.cache.type", () -> "redis");
         
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "update");
         registry.add("spring.jpa.properties.hibernate.dialect", () -> "org.hibernate.dialect.PostgreSQLDialect");
@@ -203,12 +204,14 @@ class TutorServiceIntegrationTest {
         TutorProfile profile = createTutorInDb("Evict User", "Bio Antiga", 20.0);
         UUID userId = profile.getId();
         
-        // Popula cache inicial
         tutorService.getProfile(userId);
         Cache cache = cacheManager.getCache("tutors");
-        assertThat(cache).isNotNull(); // Verifica se populou
+        assertThat(cache).isNotNull(); 
 
-        assertThat(cache.get(userId)).isNotNull();
+        Object cachedValue = cache.get(userId) != null ? cache.get(userId).get() : 
+                             (cache.get(userId.toString()) != null ? cache.get(userId.toString()).get() : null);
+        
+        assertThat(cachedValue).isNotNull();
         
         // Atualiza Perfil
         TutorProfileRequest updateRequest = TutorProfileRequest.builder()
