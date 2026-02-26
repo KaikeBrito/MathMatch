@@ -185,19 +185,15 @@ class TutorServiceIntegrationTest {
         TutorProfile profile = createTutorInDb("Hit User", "Bio Banco", 50.0);
         UUID userId = profile.getId();
         
-        TutorResponse cachedDto = TutorResponse.builder()
-                .id(userId)
-                .name("Hit User")
-                .bio("Bio Cache") 
-                .hourlyRateCents(5000L)
-                .build();
+        TutorResponse primeiraChamada = tutorService.getProfile(userId);
+        assertThat(primeiraChamada.bio()).isEqualTo("Bio Banco");
 
-        Cache cache = cacheManager.getCache("tutors");
-        cache.put(userId, cachedDto);
-        
-        TutorResponse result = tutorService.getProfile(userId);
+        profile.setBio("Bio Hackeada Pelo Banco");
+        tutorProfileRepository.save(profile);
 
-        assertThat(result.bio()).isEqualTo("Bio Cache");
+        TutorResponse segundaChamada = tutorService.getProfile(userId);
+
+        assertThat(segundaChamada.bio()).isEqualTo("Bio Banco"); 
     }
 
     @Test
