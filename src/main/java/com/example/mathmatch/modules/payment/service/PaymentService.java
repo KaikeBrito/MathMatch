@@ -10,7 +10,9 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -62,6 +64,10 @@ public class PaymentService {
     private final InvoiceService invoiceService;
     
     private final StringRedisTemplate redisTemplate; 
+
+    @Lazy
+    @Autowired
+    private PaymentService self;
 
     @Value("${application.payment.platform-fee-percentage}")
     private double platformFeePercentage;
@@ -158,7 +164,7 @@ public class PaymentService {
             }
 
             if (isApprovedEvent(event.eventType())) {
-                executePaymentApproval(payment);
+                self.executePaymentApproval(payment);
             } else if (isFailedEvent(event.eventType())) {
                 handlePaymentFailure(payment);
             } 
@@ -194,6 +200,7 @@ public class PaymentService {
     }
 
     private void handleAccountUpdate(WebhookEvent event) {
+        // ... (código mantido) ...
         String gatewayAccountId = event.accountId(); 
         String status = event.payloadStatus();
 
@@ -294,9 +301,9 @@ public class PaymentService {
         PaymentStatus realStatus = paymentGateway.getPaymentStatus(payment.getExternalReference());
         
         if (realStatus == PaymentStatus.APPROVED) {
-            executePaymentApproval(payment);
+            self.executePaymentApproval(payment);
         } else if (realStatus == PaymentStatus.FAILED) {
-            handlePaymentFailure(payment);
+            handlePaymentFailure(payment); 
         }
 
         return mapToResponse(payment, null);
