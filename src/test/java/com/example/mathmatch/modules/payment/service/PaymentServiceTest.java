@@ -80,11 +80,11 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setup() {
-    	
     	TransactionSynchronizationManager.initSynchronization();
     	
         ReflectionTestUtils.setField(paymentService, "platformFeePercentage", 0.10);
         ReflectionTestUtils.setField(paymentService, "webhookSecret", "secret");
+        ReflectionTestUtils.setField(paymentService, "self", paymentService);
 
         student = new User();
         student.setId(UUID.randomUUID());
