@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -62,6 +63,7 @@ class TutorServiceIntegrationTest {
             .withExposedPorts(6379);
 
     @TestConfiguration
+    @EnableCaching
     static class TestConfig {
         @Bean
         @Primary
