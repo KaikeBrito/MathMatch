@@ -16,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.core.ParameterizedTypeReference;
 
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.payment.dto.BankAccountDTO;
@@ -24,6 +25,7 @@ import com.example.mathmatch.modules.payment.enums.PaymentStatus;
 import com.example.mathmatch.modules.payment.gateway.PaymentGateway;
 import com.example.mathmatch.modules.payment.model.Payment;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
+import com.example.mathmatch.modules.payment.exceptions.PaymentGatewayException; 
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +49,9 @@ public class AsaasGatewayService implements PaymentGateway {
     private static final String FIELD_NAME = "name";
     private static final String FIELD_EMAIL = "email";
     private static final String FIELD_MOBILE_PHONE = "mobilePhone";
+
+    private final ParameterizedTypeReference<Map<String, Object>> mapTypeReference = new ParameterizedTypeReference<Map<String, Object>>() {};
+
 
     // =========================================================================
     // 1. CRIAÇÃO DE TRANSAÇÃO (COM SPLIT)
@@ -76,10 +81,11 @@ public class AsaasGatewayService implements PaymentGateway {
                 body.put("split", splits);
             }
 
-            ResponseEntity<Map> response = restTemplate.postForEntity(
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     asaasUrl + "/payments",
+                    HttpMethod.POST,
                     new HttpEntity<>(body, getHeaders()),
-                    Map.class
+                    mapTypeReference
             );
 
             Map<String, Object> respBody = response.getBody();
@@ -98,14 +104,14 @@ public class AsaasGatewayService implements PaymentGateway {
                         .build();
             }
 
-            throw new RuntimeException("Resposta inválida do Asaas ao criar cobrança.");
+            throw new PaymentGatewayException("Resposta inválida do Asaas ao criar cobrança.");
 
         } catch (HttpClientErrorException e) {
             log.error("❌ Erro Asaas (HTTP {}): {}", e.getStatusCode(), e.getResponseBodyAsString());
-            throw new RuntimeException("Erro no Gateway de Pagamento: " + e.getResponseBodyAsString());
+            throw new PaymentGatewayException("Erro no Gateway de Pagamento: " + e.getResponseBodyAsString());
         } catch (Exception e) {
             log.error("❌ Erro Genérico Asaas", e);
-            throw new RuntimeException("Erro interno ao processar pagamento.");
+            throw new PaymentGatewayException("Erro interno ao processar pagamento.", e);
         }
     }
 
@@ -118,7 +124,6 @@ public class AsaasGatewayService implements PaymentGateway {
             User user = tutor.getUser();
             log.info("🏦 [ASAAS] Iniciando Onboarding Real para: {}", user.getName());
 
-            // 1. Validação Prévia (Fail Fast Strategy)
             validateKycData(user);
 
             Map<String, Object> accountBody = new HashMap<>();
@@ -128,32 +133,30 @@ public class AsaasGatewayService implements PaymentGateway {
             accountBody.put(FIELD_MOBILE_PHONE, clean(user.getPhone()));
             accountBody.put("birthDate", user.getBirthDate().toString());
 
-            // 2. Endereço Dinâmico (Vem do Banco)
             accountBody.put("postalCode", clean(user.getPostalCode()));
             accountBody.put("address", user.getAddress());
             accountBody.put("addressNumber", user.getAddressNumber());
-            accountBody.put("province", user.getProvince()); // Bairro
+            accountBody.put("province", user.getProvince()); 
             if (user.getComplement() != null) {
                 accountBody.put("complement", user.getComplement());
             }
 
-            // 3. Renda Dinâmica (Baseada na precificação do Tutor)
             double hourlyRate = (tutor.getHourlyRateCents() != null) ? tutor.getHourlyRateCents() / 100.0 : 0.0;
             double incomeEstimation = (hourlyRate > 0) ? hourlyRate * 160 : 2500.00;
             
             accountBody.put("incomeValue", incomeEstimation);
 
-            // Chamada à API
-            ResponseEntity<Map> response = restTemplate.postForEntity(
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     asaasUrl + "/accounts",
+                    HttpMethod.POST,
                     new HttpEntity<>(accountBody, getHeaders()),
-                    Map.class
+                    mapTypeReference
             );
             
             Map<String, Object> respBody = response.getBody();
 
             if (respBody == null || !respBody.containsKey(FIELD_ID)) {
-                throw new RuntimeException("Resposta inválida do Asaas: ID não retornado.");
+                throw new PaymentGatewayException("Resposta inválida do Asaas: ID não retornado.");
             }
 
             String accountId = (String) respBody.get(FIELD_ID); 
@@ -163,7 +166,6 @@ public class AsaasGatewayService implements PaymentGateway {
 
             log.info("✅ Conta criada. Subconta ID: {} | Wallet ID: {} | ID Salvo: {}", 
                     accountId, walletId, idParaSalvarNoBanco);
-            // ---------------------------------------------
 
             configureBankAccount(accountId, bankData, user);
 
@@ -171,7 +173,7 @@ public class AsaasGatewayService implements PaymentGateway {
 
         } catch (HttpClientErrorException e) {
             log.error("❌ Erro Asaas (Onboarding): {}", e.getResponseBodyAsString());
-            throw new RuntimeException("Erro Asaas: " + extractErrorMessage(e)); 
+            throw new PaymentGatewayException("Erro Asaas: " + extractErrorMessage(e)); 
         }
     }
     
@@ -207,16 +209,16 @@ public class AsaasGatewayService implements PaymentGateway {
             bankBody.put("accountDigit", bankData.accountDigit());
             bankBody.put("bankAccountType", "CONTA_CORRENTE");
             
-               restTemplate.postForEntity(
-                   asaasUrl + "/accounts/" + accountId + "/bankAccountInfo",
-                   new HttpEntity<>(bankBody, getHeaders()),
-                   Map.class
-               );
+            restTemplate.exchange(
+                asaasUrl + "/accounts/" + accountId + "/bankAccountInfo",
+                HttpMethod.POST,
+                new HttpEntity<>(bankBody, getHeaders()),
+                mapTypeReference
+            );
          
             log.info("ℹ️ Dados bancários vinculados internamente.");
 
         } catch (Exception e) {
-            // CORREÇÃO: Passando 'e' inteiro para logar a stack trace
             log.warn("Falha ao configurar dados bancários na API (Não bloqueante)", e);
         }
     }
@@ -234,14 +236,12 @@ public class AsaasGatewayService implements PaymentGateway {
             Map<String, Object> body = new HashMap<>();
             body.put("value", amountCents / 100.0);
             body.put("operationType", "PIX");
-          
-            HttpHeaders headers = getHeaders();
-            
+                      
             log.info("💸 [ASAAS] Solicitando saque de R$ {} da conta {}", amountCents/100.0, recipientWalletId);
                         
         } catch (Exception e) {
             log.error("Erro no saque", e);
-            throw new RuntimeException("Falha ao processar saque.");
+            throw new PaymentGatewayException("Falha ao processar saque.", e);
         }
     }
 
@@ -262,22 +262,24 @@ public class AsaasGatewayService implements PaymentGateway {
         try {
             String cpfLimpio = clean(student.getCpf());
             
-            ResponseEntity<Map> searchResponse = restTemplate.exchange(
+            ResponseEntity<Map<String, Object>> searchResponse = restTemplate.exchange(
                 asaasUrl + "/customers?" + FIELD_CPF_CNPJ + "=" + cpfLimpio,
                 HttpMethod.GET,
                 new HttpEntity<>(getHeaders()),
-                Map.class
+                mapTypeReference
             );
             
-            Map body = searchResponse.getBody();
+            Map<String, Object> body = searchResponse.getBody();
             if (body != null && body.containsKey("data")) {
-                List<Map> data = (List<Map>) body.get("data");
-                if (!data.isEmpty()) {
-                    return (String) data.get(0).get(FIELD_ID);
+                List<?> dataList = (List<?>) body.get("data");
+                if (!dataList.isEmpty()) {
+                    Object firstItem = dataList.get(0);
+                    if(firstItem instanceof Map) {
+                        return (String) ((Map<?, ?>) firstItem).get(FIELD_ID);
+                    }
                 }
             }
         } catch (Exception e) {
-            // CORREÇÃO: Passando 'e' inteiro para não perder o erro caso dê falha real de comunicação
             log.warn("Erro na busca de cliente, criando novo...", e);
         }
 
@@ -295,31 +297,31 @@ public class AsaasGatewayService implements PaymentGateway {
         }
 
         try {
-            ResponseEntity<Map> response = restTemplate.postForEntity(
+             ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     asaasUrl + "/customers", 
+                    HttpMethod.POST,
                     new HttpEntity<>(customerMap, getHeaders()), 
-                    Map.class
+                    mapTypeReference
             );
             return (String) response.getBody().get(FIELD_ID);
         } catch (HttpClientErrorException e) {
             log.error("Erro ao criar cliente Asaas: {}", e.getResponseBodyAsString());
-            throw new RuntimeException("Falha ao cadastrar aluno: " + e.getResponseBodyAsString());
+            throw new PaymentGatewayException("Falha ao cadastrar aluno: " + e.getResponseBodyAsString(), e);
         }
     }
 
     private String getPixQrCode(String paymentId) {
         try {
-            ResponseEntity<Map> response = restTemplate.exchange(
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     asaasUrl + "/payments/" + paymentId + "/pixQrCode",
                     HttpMethod.GET,
                     new HttpEntity<>(getHeaders()),
-                    Map.class
+                    mapTypeReference
             );
             if (response.getBody() != null) {
                 return (String) response.getBody().get("payload");
             }
         } catch (Exception e) {
-            // CORREÇÃO: Mantendo log sem engolir stack trace
             log.warn("Erro ao pegar Payload Pix", e);
         }
         return null;

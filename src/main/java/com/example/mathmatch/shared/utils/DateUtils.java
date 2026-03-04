@@ -16,6 +16,10 @@ public class DateUtils {
     private static final DateTimeFormatter BRAZILIAN_DATE_FORMATTER = 
             DateTimeFormatter.ofPattern("dd/MM/yyyy", BRAZIL);
 
+    private DateUtils() {
+        throw new UnsupportedOperationException("Esta é uma classe utilitária e não pode ser instanciada");
+    }
+    
     /**
      * Formata LocalDateTime para "dd/MM/yyyy às HH:mm"
      */

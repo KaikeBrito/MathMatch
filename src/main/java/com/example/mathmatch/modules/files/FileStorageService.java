@@ -39,17 +39,13 @@ public class FileStorageService {
         );
         
         try {
-            if (originalFileName.contains("..")) {
-                throw new FileStorageException("Nome de arquivo inválido: " + originalFileName);
+            String extension = StringUtils.getFilenameExtension(originalFileName);
+
+            if (extension == null || !extension.matches("(?i)^(jpg|jpeg|png|pdf)$")) {
+                throw new FileStorageException("Tipo de arquivo inválido ou não suportado. Use JPG, PNG ou PDF.");
             }
 
-            String extension = "";
-            int i = originalFileName.lastIndexOf('.');
-            if (i > 0) {
-                extension = originalFileName.substring(i);
-            }
-
-            String fileName = "avatar-" + UUID.randomUUID() + extension;
+            String fileName = "avatar-" + UUID.randomUUID() + "." + extension.toLowerCase();
 
             Path targetLocation = this.fileStorageLocation.resolve(fileName);
             Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
@@ -61,16 +57,14 @@ public class FileStorageService {
         }
     }
 
-    /**
-     * Carrega o arquivo garantindo que ele esteja DENTRO do diretório permitido.
-     * Resolve a vulnerabilidade "construct path from user-controlled data".
-     */
     public Resource loadFileAsResource(String fileName) {
         try {
+            validateFileNameStrictly(fileName);
+
             Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
 
             if (!filePath.startsWith(this.fileStorageLocation)) {
-                throw new MyFileNotFoundException("Tentativa de acesso não autorizado fora do diretório permitido.");
+                throw new MyFileNotFoundException("Tentativa de acesso não autorizado.");
             }
 
             Resource resource = new UrlResource(filePath.toUri());
@@ -90,13 +84,27 @@ public class FileStorageService {
         
         try {
             String fileName = fileUrl.substring(fileUrl.lastIndexOf("/") + 1);
+            
+            validateFileNameStrictly(fileName);
+            
             Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
             
             if (filePath.startsWith(this.fileStorageLocation)) {
                 Files.deleteIfExists(filePath);
             }
         } catch (IOException e) {
-            log.warn("Não foi possível remover o arquivo físico: {}", e.getMessage());
+            log.warn("Não foi possível remover o arquivo físico", e);
+        }
+    }
+
+    /**
+     * Validador estrito que garante que o nome do arquivo recebido contém 
+     * APENAS letras, números, hifens, underlines e pontos.
+     * Isso destrói qualquer chance de Path Traversal (ex: uso de barras ou escapes).
+     */
+    private void validateFileNameStrictly(String fileName) {
+        if (fileName == null || fileName.isBlank() || !fileName.matches("^[a-zA-Z0-9_\\-\\.]+$")) {
+            throw new MyFileNotFoundException("Nome de arquivo suspeito ou inválido.");
         }
     }
 }
