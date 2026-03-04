@@ -10,9 +10,8 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -65,9 +64,7 @@ public class PaymentService {
     
     private final StringRedisTemplate redisTemplate; 
 
-    @Lazy
-    @Autowired
-    private PaymentService self;
+    private final ObjectProvider<PaymentService> paymentServiceProvider;
 
     @Value("${application.payment.platform-fee-percentage}")
     private double platformFeePercentage;
@@ -100,11 +97,11 @@ public class PaymentService {
         }
 
         Wallet tutorWallet = walletRepository.findByTutorId(booking.getTutor().getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, 
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, 
                         "O tutor ainda não configurou a carteira."));
 
         if (tutorWallet.getGatewayStatus() != WalletGatewayStatus.ACTIVE) {
-             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, 
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, 
                      "O tutor está com cadastro bancário pendente/irregular. Escolha outro horário ou tutor.");
         }
 
@@ -164,7 +161,7 @@ public class PaymentService {
             }
 
             if (isApprovedEvent(event.eventType())) {
-                self.executePaymentApproval(payment);
+                paymentServiceProvider.getObject().executePaymentApproval(payment);
             } else if (isFailedEvent(event.eventType())) {
                 handlePaymentFailure(payment);
             } 
@@ -179,11 +176,11 @@ public class PaymentService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Erro de configuração de segurança");
         }
         try {
-            Mac sha256_HMAC = Mac.getInstance("HmacSHA256");
-            SecretKeySpec secret_key = new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-            sha256_HMAC.init(secret_key);
+            Mac sha256Hmac = Mac.getInstance("HmacSHA256");
+            SecretKeySpec secretKey = new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            sha256Hmac.init(secretKey);
 
-            byte[] hash = sha256_HMAC.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = sha256Hmac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
             String expectedSignature = HexFormat.of().formatHex(hash);
 
             if (!expectedSignature.equals(signatureHeader)) { 
@@ -200,7 +197,6 @@ public class PaymentService {
     }
 
     private void handleAccountUpdate(WebhookEvent event) {
-        // ... (código mantido) ...
         String gatewayAccountId = event.accountId(); 
         String status = event.payloadStatus();
 
@@ -301,7 +297,7 @@ public class PaymentService {
         PaymentStatus realStatus = paymentGateway.getPaymentStatus(payment.getExternalReference());
         
         if (realStatus == PaymentStatus.APPROVED) {
-            self.executePaymentApproval(payment);
+            paymentServiceProvider.getObject().executePaymentApproval(payment);
         } else if (realStatus == PaymentStatus.FAILED) {
             handlePaymentFailure(payment); 
         }
