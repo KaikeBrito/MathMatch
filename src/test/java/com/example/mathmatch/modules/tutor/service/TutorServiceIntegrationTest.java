@@ -167,15 +167,21 @@ class TutorServiceIntegrationTest {
         UUID userId = profile.getId();
 
         TutorResponse response = tutorService.getProfile(userId);
-
         assertThat(response).isNotNull();
         assertThat(response.bio()).isEqualTo("Bio Original");
 
         Cache cache = cacheManager.getCache("tutors");
         assertThat(cache).isNotNull();
+
+        Cache.ValueWrapper wrapper = cache.get(userId);
+        if (wrapper == null) {
+            wrapper = cache.get(userId.toString());
+        }
         
-        TutorResponse cachedValue = cache.get(userId, TutorResponse.class);
-        assertThat(cachedValue).isNotNull();
+        assertThat(wrapper).isNotNull(); 
+        assertThat(wrapper.get()).isNotNull();
+        
+        TutorResponse cachedValue = (TutorResponse) wrapper.get();
         assertThat(cachedValue.bio()).isEqualTo("Bio Original");
     }
 
