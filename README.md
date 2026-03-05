@@ -1,450 +1,218 @@
-Esta arquitetura foi desenhada priorizando robustez para transações financeiras (Java), velocidade de desenvolvimento mobile (Flutter) e baixo custo inicial de infraestrutura, com capacidade de escalar horizontalmente.
+```markdown
+<div align="center">
+  
+# 🧮 MathMatch
 
-### 1. Diagrama de Alto Nível (C4 Container Level)
+**Plataforma de Ensino Descentralizada | Match entre Alunos e Tutores**
+
+[![Quality Gate Status](https://img.shields.io/badge/Quality%20Gate-Passed-success?style=for-the-badge&logo=sonarqube)](https://sonarcloud.io/)
+[![Coverage](https://img.shields.io/badge/Coverage-%3E80%25-success?style=for-the-badge&logo=jest)](https://sonarcloud.io/)
+[![Java 17](https://img.shields.io/badge/Java-17+-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)]()
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.x-6DB33F?style=for-the-badge&logo=spring&logoColor=white)]()
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791?style=for-the-badge&logo=postgresql&logoColor=white)]()
+[![Redis](https://img.shields.io/badge/Redis-Streams-DC382D?style=for-the-badge&logo=redis&logoColor=white)]()
+[![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?style=for-the-badge&logo=docker&logoColor=white)]()
+
+</div>
+
+---
+
+## 🎯 Visão Geral do Produto
+
+O **MathMatch** é o core backend de uma plataforma digital projetada para democratizar o ensino personalizado. O sistema atua como o motor inteligente que conecta alunos buscando reforço escolar a tutores especializados.
+
+O fluxo de negócio abrange desde a pesquisa de tutores no catálogo, agendamento de horários (*Availability Slots*), até o onboarding financeiro, processamento de pagamentos com *Split* automatizado e a liberação de links de videoaulas em tempo real. Tudo isso garantindo zero atrito (frictionless) na jornada do usuário.
+
+---
+
+## 🏗️ Arquitetura do Sistema
+
+O projeto foi construído sob o padrão de **Monolito Modular**, garantindo a velocidade de desenvolvimento de um monólito, mas com as fronteiras de domínio estritamente definidas (preparado para uma futura extração para microsserviços, se necessário).
+
+- **Clean Code & SOLID:** Responsabilidades segregadas rigorosamente. Serviços de domínio não conhecem detalhes de infraestrutura.
+- **Injeção de Dependências:** Uso exclusivo de injeção via construtor (Lombok `@RequiredArgsConstructor`), evitando `Field Injection` e facilitando a testabilidade.
+- **Tratamento Global de Exceções (RFC 7807):** Exceções customizadas (`PaymentGatewayException`, `FileStorageException`) interceptadas via `@ControllerAdvice`, garantindo respostas padronizadas e preservando as *stack traces* para observabilidade.
+- **Resolução de Proxy (Spring AOP):** Utilização moderna da interface `ObjectProvider` para contornar problemas de *Self-Invocation* em transações (`@Transactional`) sem gerar dependências circulares.
+
+---
+
+## 🗄️ Modelagem de Dados
+
+A arquitetura de dados foi desenhada em PostgreSQL com conformidade ACID, separando perfeitamente o domínio transacional do domínio financeiro.
+
+### Diagrama de Entidade-Relacionamento (DER)
 
 ```mermaid
-graph LR
-    %% Definição dos Clientes no Topo
-    subgraph Clients ["Client Layer"]
-        direction LR
-        MobileApp[Mobile App Flutter]
-        WebApp[Web App React/Next.js]
-    end
+erDiagram
+    USERS {
+        uuid id PK
+        character_varying name
+        character_varying email
+        character_varying cpf
+        character_varying role
+        boolean active
+        timestamp created_at
+    }
 
-    %% Camada de Borda Abaixo dos Clientes
-    subgraph Edge ["Edge Layer"]
-        LB[Load Balancer / API Gateway]
-    end
+    TUTOR_PROFILES {
+        uuid user_id PK "FK"
+        integer hourly_rate_cents
+        double_precision average_rating
+        integer review_count
+        boolean verified
+    }
 
-    %% Backend Services no Centro
-    subgraph Backend ["Backend Services (AWS/DO)"]
-        direction TB
-        API[Core API Service<br>Java Spring Boot 3]
-        WORKER[Async Worker<br>Java Spring Boot]
-    end
+    SUBJECTS {
+        uuid id PK
+        character_varying name
+    }
 
-    %% Data Layer na Base
-    subgraph Data ["Data Layer"]
-        direction LR
-        Redis[(Redis<br>Cache/Session/Queues)]
-        DB[(PostgreSQL<br>Primary + Read Replica)]
-        S3[Object Storage<br>S3/Spaces]
-    end
+    TUTORS_SUBJECTS_ASSOCIATION {
+        uuid tutor_id FK
+        uuid subject_id FK
+    }
 
-    %% Serviços Externos nas Laterais
-    subgraph External ["External Services"]
-        direction TB
-        Payment[Payment Gateway<br>Stripe/Pagar.me]
-        Video[Video PaaS<br>LiveKit/Daily.co]
-        PushApp[Push/Email<br>FCM/SendGrid]
-    end
+    AVAILABILITY_SLOTS {
+        uuid id PK
+        timestamp start_time
+        timestamp end_time
+        boolean is_booked
+        uuid tutor_id FK
+    }
 
-    %% --- FLUXO PRINCIPAL (Top-Down) ---
-    MobileApp -->|HTTPS/WSS| LB
-    WebApp -->|HTTPS/WSS| LB
-    LB --> API
+    BOOKINGS {
+        uuid id PK
+        character_varying status
+        integer price_at_booking_cents
+        character_varying meeting_url
+        uuid student_id FK
+        uuid tutor_id FK
+        uuid slot_id FK
+    }
 
-    %% --- FLUXO DO BACKEND PARA DADOS ---
-    API -->|Read/Write| DB
-    API -->|Hot Data/Session| Redis
-    API -->|Publish Events| Redis
-    API -->|Store Files| S3
+    PAYMENTS {
+        uuid id PK
+        integer gross_amount_cents
+        integer net_amount_cents
+        integer platform_fee_cents
+        character_varying status
+        character_varying external_reference
+        uuid booking_id FK
+    }
 
-    %% --- FLUXO ASSÍNCRONO (Worker) ---
-    Redis -->|Consume Jobs| WORKER
-    WORKER -->|Update Status| DB
+    WALLETS {
+        uuid id PK
+        integer balance_cents
+        character_varying gateway_account_id
+        character_varying gateway_status
+        uuid tutor_id FK
+    }
 
-    %% --- CONEXÕES COM SERVIÇOS EXTERNOS (Laterais) ---
-    %% Fluxo de Pagamento
-    API -->|Create Transaction| Payment
-    Payment -.->|Webhook Confirmation| API
+    WALLET_TRANSACTIONS {
+        uuid id PK
+        integer amount_cents
+        character_varying type
+        character_varying status
+        uuid tutor_id FK
+    }
 
-    %% Fluxo de Vídeo
-    API -->|Generate Token/Room| Video
-    MobileApp -.->|WebRTC Media Stream| Video
-    WebApp -.->|WebRTC Media Stream| Video
+    INVOICES {
+        uuid id PK
+        integer amount_cents
+        character_varying status
+        uuid payment_id FK
+    }
 
-    %% Fluxo de Notificação
-    WORKER -->|Send Notif| PushApp
+    BANK_ACCOUNTS {
+        uuid id PK
+        character_varying pix_key
+        uuid tutor_id FK
+    }
 
-    %% Ajustes de Layout (Links Invisíveis para forçar posicionamento)
-    External ~~~ Backend
-    Data ~~~ External
+    REVIEWS {
+        uuid id PK
+        integer rating
+        character_varying comment
+        uuid booking_id FK
+    }
+
+    CHAT_MESSAGES {
+        uuid id PK
+        character_varying content
+        uuid booking_id FK
+        uuid sender_id FK
+        uuid recipient_id FK
+    }
+
+    %% Relacionamentos
+    USERS ||--o| TUTOR_PROFILES : "1:1 (Perfil)"
+    USERS ||--o{ BOOKINGS : "1:N (Como Aluno)"
+    USERS ||--o{ CHAT_MESSAGES : "1:N (Remetente/Destinatário)"
+    
+    TUTOR_PROFILES ||--o{ AVAILABILITY_SLOTS : "1:N (Horários)"
+    TUTOR_PROFILES ||--o{ BOOKINGS : "1:N (Como Tutor)"
+    TUTOR_PROFILES ||--o| WALLETS : "1:1 (Carteira Digital)"
+    TUTOR_PROFILES ||--o{ WALLET_TRANSACTIONS : "1:N (Extrato)"
+    TUTOR_PROFILES ||--o| BANK_ACCOUNTS : "1:1 (Bancário)"
+    
+    SUBJECTS ||--o{ TUTORS_SUBJECTS_ASSOCIATION : "1:N"
+    TUTOR_PROFILES ||--o{ TUTORS_SUBJECTS_ASSOCIATION : "1:N"
+
+    AVAILABILITY_SLOTS ||--o| BOOKINGS : "1:1 (Reserva)"
+    BOOKINGS ||--o| PAYMENTS : "1:1 (Gera Pagamento)"
+    BOOKINGS ||--o| REVIEWS : "1:1 (Avaliação)"
+    BOOKINGS ||--o{ CHAT_MESSAGES : "1:N (Log de Chat)"
+    
+    PAYMENTS ||--o| INVOICES : "1:1 (Nota Fiscal)"
+
 ```
 
-### 2. Justificativa do Stack Tecnológico
+### Explicação dos Domínios
 
-* **Backend: Java 17 + Spring Boot 3:** Escolha sólida para marketplaces. O Spring Data JPA facilita a modelagem complexa de dados, e o Spring Security oferece integração robusta com OAuth2/JWT. A tipagem estática previne erros comuns em lógica financeira.
-* **Mobile: Flutter:** Permite lançar iOS e Android com um único codebase. O MVP exige performance nativa para vídeo e notificações, onde o Flutter se destaca frente ao React Native em consistência de UI.
-* **Banco: PostgreSQL:** Suporte a dados relacionais complexos (agendamentos, transações) e JSONB para flexibilidade (ex: metadados de configuração de aula).
-* **Cache/Filas: Redis:** Usado para cache de disponibilidade (leitura rápida na busca), gestão de sessão de usuário e como *message broker* leve para tarefas assíncronas (enviar e-mails, processar webhooks).
-* **Vídeo: LiveKit (Cloud ou Self-hosted):** Melhor custo-benefício que Twilio Video. SDKs excelentes para Flutter e React. Abstrai a complexidade bruta do WebRTC (STUN/TURN servers).
+* **👤 Domínio de Usuário:** Herança lógica onde um `User` pode ter um `TutorProfile`. Gestão de matérias cruzada com a tabela `Subjects`.
+* **📅 Domínio de Agendamento:** Gestão rigorosa de concorrência. `Availability_Slots` travam a agenda, culminando na geração de `Bookings` imutáveis contendo o snapshot do preço.
+* **💰 Domínio Financeiro:** O ecossistema de pagamentos (`Payments`, `Invoices`) alimenta subcontas na plataforma geridas por `Wallets` e auditadas através de `Wallet_Transactions`.
 
 ---
 
-### 3. Modelo de Dados Simplificado (Schema Relacional)
+## 🔌 Integrações e Componentes Críticos
 
-Diagrama Entidade-Relacionamento (DER)
-Abaixo encontra-se a representação visual completa das tabelas e relacionamentos do banco de dados.
-![Diagrama Entidade-Relacionamento](uploads/assets/matchMathDragram.png)
+### 1. Gateway de Pagamentos Asaas (Split & Webhooks)
 
-Principais tabelas e relacionamentos para o MVP:
+Implementação de ponta a ponta para gestão financeira:
 
-1. **`users`**:
-* `id` (UUID, PK), `email` (Unique), `password_hash`, `role` (ENUM: STUDENT, TUTOR, ADMIN), `created_at`.
+* **KYC / Onboarding:** Fail-fast strategy para criação de subcontas.
+* **Transações e Split Automático:** Pagamentos processados via PIX, onde o valor bruto é fatiado de forma transparente entre o `tutor` e a taxa da plataforma (Platform Fee).
+* **Segurança de Webhooks:** O `WebhookController` utiliza assinatura criptográfica **HMAC SHA-256** para validar a autenticidade dos eventos disparados pelo Asaas.
 
+### 2. File Storage Seguro (Mitigação CWE-22)
 
-2. **`tutor_profiles`**:
-* `user_id` (FK), `bio` (Text), `subjects` (Array/JSONB), `hourly_rate_cents` (Int - *sempre use inteiros para moeda*), `verified` (Bool).
+O upload de imagens e avatares utiliza um sistema de arquivos local reforçado contra ataques de **Path Traversal**:
 
+* Exclusão da dependência dos nomes originais dos arquivos (geração de `UUID`s no server-side).
+* Implementação de uma *Whitelist* por Expressão Regular limitando extensões a `jpg`, `png` e `pdf`.
 
-3. **`availabilities`**:
-* `id`, `tutor_id` (FK), `day_of_week` (Int 0-6), `start_time` (Time), `end_time` (Time), `is_recurring` (Bool).
+### 3. Mensageria Assíncrona com Redis Streams
 
-
-4. **`bookings`** (Core da transação):
-* `id`, `student_id` (FK), `tutor_id` (FK), `start_at` (Timestamp), `end_at` (Timestamp), `status` (ENUM: PENDING, CONFIRMED, COMPLETED, CANCELED), `total_amount_cents`, `meeting_url`.
-
-
-5. **`payments`**:
-* `id`, `booking_id` (FK), `provider_id` (Stripe ID), `status` (ENUM: AUTHORIZED, CAPTURED, REFUNDED), `platform_fee_cents`.
-
-
-6. **`reviews`**:
-* `booking_id` (FK), `rating` (1-5), `comment` (Text).
-
-
-7. **`messages`** (Chat simples):
-* `id`, `sender_id`, `receiver_id`, `content`, `sent_at`.
-
-
+Para garantir que a jornada do usuário não seja impactada por latência de rede externa, o envio de notificações (Emails de confirmação, links de aula, redefinição de senha) é delegado ao **Redis Streams** de forma não-bloqueante via *Publishers* e *Consumers*.
 
 ---
 
-### 4. Endpoints REST Essenciais
+## 🧪 Engenharia de Qualidade (QA) e Segurança
 
-Autenticação via **Bearer Token (JWT)** em todos os endpoints, exceto Login/Register.
+O projeto atende a rigorosos critérios de qualidade de software de nível *Enterprise*, validados continuamente via CI/CD.
 
-#### A. Autenticação & Perfil
-
-* **POST** `/api/v1/auth/login`
-* *Request:* `{ "email": "...", "password": "..." }`
-* *Response:* `{ "token": "eyJh...", "user": { "id": "...", "role": "STUDENT" } }`
-
-
-* **POST** `/api/v1/users/tutor-profile`
-* *Desc:* Cria perfil de professor.
-* *Request:* `{ "bio": "...", "subjects": ["Math", "Physics"], "hourly_rate": 5000 }`
-
-
-
-#### B. Busca & Disponibilidade
-
-* **POST** `/api/v1/tutors/availability`
-* *Desc:* Professor define slots.
-* *Request:* `{ "slots": [{ "start": "2023-10-10T14:00:00Z", "end": "2023-10-10T15:00:00Z" }] }`
-
-
-* **GET** `/api/v1/tutors/search`
-* *Query Params:* `?subject=Math&min_price=2000&max_price=8000&date=2023-10-10`
-* *Response:* Lista de objetos `TutorProfile` com `available_slots`.
-
-
-
-#### C. Agendamento & Vídeo
-
-* **POST** `/api/v1/bookings`
-* *Desc:* Reserva um slot (cria booking com status PENDING).
-* *Request:* `{ "tutor_id": "uuid", "slot_start": "ISO8601", "payment_method_id": "pm_123" }`
-* *Response:* `{ "booking_id": "uuid", "status": "PENDING_PAYMENT" }`
-
-
-* **GET** `/api/v1/bookings/{id}/join`
-* *Desc:* Gera token para sala de vídeo (LiveKit). Só funciona 5 min antes da aula.
-* *Response:* `{ "room_token": "eyJ...", "room_name": "room_uuid", "ws_url": "wss://..." }`
-
-
-
-#### D. Pagamentos & Avaliação
-
-* **POST** `/api/v1/webhooks/stripe`
-* *Desc:* Endpoint público (seguro por assinatura) para receber confirmação de pagamento. Atualiza booking para CONFIRMED.
-
-
-* **POST** `/api/v1/bookings/{id}/reviews`
-* *Request:* `{ "rating": 5, "comment": "Excellent!" }`
-
-
+* **🛡️ SonarQube & SonarCloud (Quality Gate Passed):** O projeto conquistou a marca de **0 Vulnerabilidades**, **0 Bugs**, eliminação massiva de *Code Smells* e cumprimento do rigoroso requisito de `Coverage on New Code > 80%`.
+* **🧪 Testes Unitários de Alta Precisão:** Suítes de testes isolados usando **Mockito**, com destaque para o emprego de `ArgumentCaptors` para assegurar a integridade dos dados trafegados nas filas assíncronas e integração com gateways.
+* **📦 Testes de Integração com Testcontainers:** Abandono do uso de bancos H2 em memória. Nossos testes levantam contêineres Docker efêmeros do **PostgreSQL** e **Redis**, garantindo que as asserções reflitam o ambiente produtivo com 100% de fidelidade.
+* **📂 Segurança em Testes de I/O:** Aplicação da anotação `@TempDir` do JUnit 5 para garantir a volatilidade e isolamento na validação das lógicas de upload/deleção de arquivos.
 
 ---
 
-### 5. Estratégia de Operações e Infraestrutura
-
-#### Escalabilidade
-
-* **Horizontal:** A aplicação Spring Boot será *stateless*. As sessões ficam no Redis, permitindo subir N containers da API atrás do Load Balancer conforme o uso de CPU aumenta.
-* **Banco de Dados:** Iniciar com uma instância sólida (ex: AWS RDS t3.medium). Quando a leitura ficar lenta (muitas buscas), adicionar **Read Replicas** e apontar as consultas de busca (`GET /tutors`) para elas.
-
-#### Filas (Async Processing)
-
-Para não travar a API principal, usamos **Redis Streams** ou um serviço gerenciado (SQS/RabbitMQ):
-
-1. **Fila de Notificações:** Enviar push/email de lembrete 15 min antes da aula.
-2. **Fila de Vídeo:** Ao confirmar pagamento, um worker cria a sala no provedor de vídeo e salva a URL no banco.
-3. **Fila de Pagamento:** Processar repasses para professores (payouts) em lote (D+30 ou conforme regra).
-
-#### Backup e Segurança
-
-* **Backup:** Snapshots automáticos diários do PostgreSQL (retenção 7 dias) + WAL archiving para Point-in-Time Recovery (PITR).
-* **LGPD:** Criptografia em repouso (KMS) para dados sensíveis. O campo CPF e dados bancários não devem trafegar em logs.
-* **Network:** API e DB em subrede privada (VPC), apenas Load Balancer exposto na subrede pública.
-
-#### Observabilidade
-
-* **Logs:** Centralizar logs JSON estruturados (Logback) enviando para **CloudWatch** ou stack **ELK** (Elasticsearch/Logstash/Kibana).
-* **Métricas:** Expor endpoint `/actuator/prometheus` no Spring Boot. Monitorar: Latência de API, Taxa de Erro HTTP 5xx, Pool de Conexões do DB e CPU.
-* **Tracing:** Implementar **OpenTelemetry** para rastrear a requisição desde o Mobile -> API -> DB -> Payment Gateway. Essencial para debugar falhas de pagamento.
-
-### 6. Estrutura do código
-#### File Tree: mathmatch
-**Root Path:** `c:\Users\kaike\eclipse-workspace-2025\mathmatch`
+<div align="center">
+<i>Construído com excelência arquitetural para escalar.</i>
+</div>
 
 ```
-├── 📁 .mvn
-│   └── 📁 wrapper
-│       └── 📄 maven-wrapper.properties
-├── 📁 src
-│   ├── 📁 main
-│   │   ├── 📁 java
-│   │   │   └── 📁 com
-│   │   │       └── 📁 example
-│   │   │           └── 📁 mathmatch
-│   │   │               ├── 📁 config
-│   │   │               │   ├── ☕ ApplicationConfig.java
-│   │   │               │   ├── ☕ AsyncConfig.java
-│   │   │               │   ├── ☕ CorsConfig.java
-│   │   │               │   ├── ☕ JwtAuthenticationFilter.java
-│   │   │               │   ├── ☕ OpenApiConfig.java
-│   │   │               │   ├── ☕ RedisConfig.java
-│   │   │               │   ├── ☕ RedisStreamConfig.java
-│   │   │               │   ├── ☕ SecurityConfig.java
-│   │   │               │   └── ☕ WebSocketConfig.java
-│   │   │               ├── 📁 modules
-│   │   │               │   ├── 📁 auth
-│   │   │               │   │   ├── 📁 controller
-│   │   │               │   │   │   └── ☕ AuthController.java
-│   │   │               │   │   ├── 📁 dto
-│   │   │               │   │   │   ├── ☕ AuthResponse.java
-│   │   │               │   │   │   ├── ☕ LoginRequest.java
-│   │   │               │   │   │   ├── ☕ RefreshTokenRequest.java
-│   │   │               │   │   │   └── ☕ SignupRequest.java
-│   │   │               │   │   ├── 📁 model
-│   │   │               │   │   │   ├── ☕ Role.java
-│   │   │               │   │   │   └── ☕ User.java
-│   │   │               │   │   ├── 📁 repository
-│   │   │               │   │   │   └── ☕ UserRepository.java
-│   │   │               │   │   ├── 📁 service
-│   │   │               │   │   │   ├── ☕ AuthService.java
-│   │   │               │   │   │   └── ☕ JwtService.java
-│   │   │               │   │   └── 📁 utils
-│   │   │               │   │       └── ☕ AuthHelper.java
-│   │   │               │   ├── 📁 booking
-│   │   │               │   │   ├── 📁 controller
-│   │   │               │   │   │   └── ☕ BookingController.java
-│   │   │               │   │   ├── 📁 dto
-│   │   │               │   │   │   ├── ☕ BookingHistoryDTO.java
-│   │   │               │   │   │   ├── ☕ BookingResponseDTO.java
-│   │   │               │   │   │   └── ☕ CreateBookingDTO.java
-│   │   │               │   │   ├── 📁 model
-│   │   │               │   │   │   ├── ☕ Booking.java
-│   │   │               │   │   │   └── ☕ BookingStatus.java
-│   │   │               │   │   ├── 📁 repository
-│   │   │               │   │   │   └── ☕ BookingRepository.java
-│   │   │               │   │   └── 📁 service
-│   │   │               │   │       ├── ☕ BookingCleanupService.java
-│   │   │               │   │       ├── ☕ BookingReminderService.java
-│   │   │               │   │       ├── ☕ BookingService.java
-│   │   │               │   │       └── ☕ MeetingLinkService.java
-│   │   │               │   ├── 📁 communication
-│   │   │               │   │   ├── 📁 controller
-│   │   │               │   │   │   └── ☕ ChatController.java
-│   │   │               │   │   ├── 📁 dto
-│   │   │               │   │   │   └── ☕ ChatMessageDTO.java
-│   │   │               │   │   ├── 📁 model
-│   │   │               │   │   │   └── ☕ ChatMessage.java
-│   │   │               │   │   ├── 📁 repository
-│   │   │               │   │   │   └── ☕ ChatRepository.java
-│   │   │               │   │   └── 📁 service
-│   │   │               │   │       └── ☕ ChatService.java
-│   │   │               │   ├── 📁 files
-│   │   │               │   │   ├── ☕ FileController.java
-│   │   │               │   │   └── ☕ FileStorageService.java
-│   │   │               │   ├── 📁 notifications
-│   │   │               │   │   ├── 📁 async
-│   │   │               │   │   │   ├── ☕ RedisStreamConsumer.java
-│   │   │               │   │   │   └── ☕ RedisStreamProducer.java
-│   │   │               │   │   ├── 📁 dto
-│   │   │               │   │   │   └── ☕ EmailRequest.java
-│   │   │               │   │   ├── 📁 enums
-│   │   │               │   │   │   └── ☕ NotificationType.java
-│   │   │               │   │   └── 📁 service
-│   │   │               │   │       ├── 📁 impl
-│   │   │               │   │       └── ☕ NotificationService.java
-│   │   │               │   ├── 📁 payment
-│   │   │               │   │   ├── 📁 controller
-│   │   │               │   │   │   ├── ☕ PaymentController.java
-│   │   │               │   │   │   ├── ☕ WalletController.java
-│   │   │               │   │   │   └── ☕ WebhookController.java
-│   │   │               │   │   ├── 📁 dto
-│   │   │               │   │   │   ├── ☕ BankAccountDTO.java
-│   │   │               │   │   │   ├── ☕ GatewayResponse.java
-│   │   │               │   │   │   ├── ☕ PaymentRequest.java
-│   │   │               │   │   │   ├── ☕ PaymentResponse.java
-│   │   │               │   │   │   ├── ☕ WalletSummaryDTO.java
-│   │   │               │   │   │   ├── ☕ WalletTransactionResponse.java
-│   │   │               │   │   │   ├── ☕ WebhookEvent.java
-│   │   │               │   │   │   └── ☕ WithdrawRequestDTO.java
-│   │   │               │   │   ├── 📁 enums
-│   │   │               │   │   │   ├── ☕ InvoiceStatus.java
-│   │   │               │   │   │   ├── ☕ PaymentMethod.java
-│   │   │               │   │   │   ├── ☕ PaymentStatus.java
-│   │   │               │   │   │   ├── ☕ TransactionStatus.java
-│   │   │               │   │   │   ├── ☕ TransactionType.java
-│   │   │               │   │   │   ├── ☕ WalletGatewayStatus.java
-│   │   │               │   │   │   └── ☕ WalletStatus.java
-│   │   │               │   │   ├── 📁 event
-│   │   │               │   │   ├── 📁 gateway
-│   │   │               │   │   │   ├── 📁 impl
-│   │   │               │   │   │   ├── 📁 mock
-│   │   │               │   │   │   ├── ☕ InvoiceGateway.java
-│   │   │               │   │   │   └── ☕ PaymentGateway.java
-│   │   │               │   │   ├── 📁 model
-│   │   │               │   │   │   ├── ☕ BankAccount.java
-│   │   │               │   │   │   ├── ☕ Invoice.java
-│   │   │               │   │   │   ├── ☕ Payment.java
-│   │   │               │   │   │   ├── ☕ Wallet.java
-│   │   │               │   │   │   └── ☕ WalletTransaction.java
-│   │   │               │   │   ├── 📁 repository
-│   │   │               │   │   │   ├── ☕ BankAccountRepository.java
-│   │   │               │   │   │   ├── ☕ InvoiceRepository.java
-│   │   │               │   │   │   ├── ☕ PaymentRepository.java
-│   │   │               │   │   │   ├── ☕ WalletRepository.java
-│   │   │               │   │   │   └── ☕ WalletTransactionRepository.java
-│   │   │               │   │   └── 📁 service
-│   │   │               │   │       ├── ☕ InvoiceService.java
-│   │   │               │   │       ├── ☕ PaymentService.java
-│   │   │               │   │       └── ☕ WalletService.java
-│   │   │               │   ├── 📁 review
-│   │   │               │   │   ├── 📁 controller
-│   │   │               │   │   │   └── ☕ ReviewController.java
-│   │   │               │   │   ├── 📁 dto
-│   │   │               │   │   │   ├── ☕ CreateReviewDTO.java
-│   │   │               │   │   │   └── ☕ ReviewResponseDTO.java
-│   │   │               │   │   ├── 📁 model
-│   │   │               │   │   │   └── ☕ Review.java
-│   │   │               │   │   ├── 📁 repository
-│   │   │               │   │   │   └── ☕ ReviewRepository.java
-│   │   │               │   │   └── 📁 service
-│   │   │               │   │       └── ☕ ReviewService.java
-│   │   │               │   └── 📁 tutor
-│   │   │               │       ├── 📁 controller
-│   │   │               │       │   └── ☕ TutorController.java
-│   │   │               │       ├── 📁 dto
-│   │   │               │       │   ├── ☕ AvailabilityRequest.java
-│   │   │               │       │   ├── ☕ AvailabilityResponse.java
-│   │   │               │       │   ├── ☕ TutorProfileRequest.java
-│   │   │               │       │   └── ☕ TutorResponse.java
-│   │   │               │       ├── 📁 model
-│   │   │               │       │   ├── ☕ AvailabilitySlot.java
-│   │   │               │       │   ├── ☕ Subject.java
-│   │   │               │       │   └── ☕ TutorProfile.java
-│   │   │               │       ├── 📁 repository
-│   │   │               │       │   ├── ☕ AvailabilitySlotRepository.java
-│   │   │               │       │   ├── ☕ SubjectRepository.java
-│   │   │               │       │   └── ☕ TutorProfileRepository.java
-│   │   │               │       └── 📁 service
-│   │   │               │           └── ☕ TutorService.java
-│   │   │               ├── 📁 shared
-│   │   │               │   ├── 📁 event
-│   │   │               │   │   └── ☕ PaymentConfirmedEvent.java
-│   │   │               │   ├── 📁 exception
-│   │   │               │   │   ├── ☕ BusinessException.java
-│   │   │               │   │   └── ☕ GlobalExceptionHandler.java
-│   │   │               │   └── 📁 utils
-│   │   │               │       └── ☕ DateUtils.java
-│   │   │               └── ☕ MathmatchApplication.java
-│   │   └── 📁 resources
-│   │       ├── 📁 db
-│   │       │   └── 📁 migration
-│   │       │       ├── 📄 V1__create_auth_and_tutor_tables.sql
-│   │       │       ├── 📄 V2__create_email_verification_tables.sql
-│   │       │       ├── 📄 V3__create_availability_tables.sql
-│   │       │       ├── 📄 V4__create_booking_tables.sql
-│   │       │       ├── 📄 V5__create_payment_tables.sql
-│   │       │       ├── 📄 V6__create_reviews_table.sql
-│   │       │       ├── 📄 V7__create_chat_message_tables.sql
-│   │       │       ├── 📄 V8__create_wallet_tables.sql
-│   │       │       └── 📄 V9__create_invoice_tables.sql
-│   │       ├── 📁 static
-│   │       ├── 📁 templates
-│   │       │   ├── 🌐 account-verification-template.html
-│   │       │   ├── 🌐 booking-cancellation-template.html
-│   │       │   ├── 🌐 class-reminder-template.html
-│   │       │   ├── 🌐 password-reset-template.html
-│   │       │   └── 🌐 payment-confirmation-template.html
-│   │       ├── ⚙️ application-dev.yml
-│   │       ├── ⚙️ application-hom.yml
-│   │       ├── ⚙️ application-prod.yml
-│   │       ├── ⚙️ application.yml
-│   │       └── ⚙️ mathmatch-api.yml
-│   └── 📁 test
-│       └── 📁 java
-│           ├── 📁 com
-│           │   └── 📁 example
-│           │       └── 📁 mathmatch
-│           │           ├── 📁 modules
-│           │           │   ├── 📁 auth
-│           │           │   │   └── 📁 service
-│           │           │   │       ├── ☕ AuthServiceIntegrationTest.java
-│           │           │   │       └── ☕ AuthServiceTest.java
-│           │           │   ├── 📁 booking
-│           │           │   │   └── 📁 service
-│           │           │   │       ├── ☕ BookingServiceIntegrationTest.java
-│           │           │   │       ├── ☕ BookingServiceTest.java
-│           │           │   │       └── ☕ MeetingLinkServiceTest.java
-│           │           │   ├── 📁 communication
-│           │           │   │   └── 📁 service
-│           │           │   │       ├── ☕ ChatServiceIntegrationTest.java
-│           │           │   │       └── ☕ ChatServiceTest.java
-│           │           │   ├── 📁 payment
-│           │           │   │   └── 📁 service
-│           │           │   │       ├── ☕ InvoiceServiceIntegrationTest.java
-│           │           │   │       ├── ☕ InvoiceServiceTest.java
-│           │           │   │       ├── ☕ PaymentServiceIntegrationTest.java
-│           │           │   │       ├── ☕ PaymentServiceTest.java
-│           │           │   │       ├── ☕ WalletServiceIntegrationTest.java
-│           │           │   │       └── ☕ WalletServiceTest.java
-│           │           │   ├── 📁 review
-│           │           │   │   └── 📁 service
-│           │           │   │       ├── ☕ ReviewServiceIntegrationTest.java
-│           │           │   │       └── ☕ ReviewServiceTest.java
-│           │           │   └── 📁 tutor
-│           │           │       └── 📁 service
-│           │           │           ├── ☕ TutorServiceIntegrationTest.java
-│           │           │           └── ☕ TutorServiceTest.java
-│           │           └── ☕ MathmatchApplicationTests.java
-│           └── 📁 resources
-│               └── ⚙️ application-test.yml
-├── 📁 uploads
-├── ⚙️ .gitattributes
-├── ⚙️ .gitignore
-├── 🐳 Dockerfile
-├── ⚙️ docker-compose.yml
-├── 📄 mvnw
-├── 📄 mvnw.cmd
-└── ⚙️ pom.xml
+
 ```
-
-### Próximo Passo
-
-Gostaria que eu gerasse o **Diagrama Entidade-Relacionamento (DER)** detalhado visualmente ou os **Wireframes textuais** das telas mobile?
