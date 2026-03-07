@@ -2,6 +2,8 @@ package com.example.mathmatch.modules.payment.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -15,6 +17,8 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+import javax.crypto.Mac;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,9 +30,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.booking.model.Booking;
@@ -203,10 +209,79 @@ class PaymentServiceTest {
         verify(walletTransactionRepository).save(any(WalletTransaction.class));
         verify(invoiceService).generatePlatformInvoice(payment.getId());
     }
+    
+    // =========================================================================
+    // NOVOS TESTES PARA COBRIR LINHAS ALTERADAS (NEW CODE) NO SONARQUBE
+    // =========================================================================
+
+    @Test
+    @DisplayName("Deve lançar UNPROCESSABLE_CONTENT se tutor não configurou a carteira")
+    void shouldThrowExceptionWhenTutorWalletNotFound() {
+        PaymentRequest request = new PaymentRequest(booking.getId(), PaymentMethod.PIX);
+        
+        when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
+        when(paymentRepository.findActivePaymentByBookingId(booking.getId())).thenReturn(Optional.empty());
+        
+        // Simula que a carteira não existe no banco
+        when(walletRepository.findByTutorId(tutor.getId())).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> paymentService.initPayment(student.getId(), request)
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, exception.getStatusCode());
+        assertTrue(exception.getReason().contains("O tutor ainda não configurou a carteira"));
+    }
+
+    @Test
+    @DisplayName("Deve lançar UNPROCESSABLE_CONTENT se carteira do tutor estiver inativa/pendente")
+    void shouldThrowExceptionWhenTutorWalletIsNotActive() {
+        PaymentRequest request = new PaymentRequest(booking.getId(), PaymentMethod.PIX);
+        
+        wallet.setGatewayStatus(WalletGatewayStatus.PENDING);
+        
+        when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
+        when(paymentRepository.findActivePaymentByBookingId(booking.getId())).thenReturn(Optional.empty());
+        when(walletRepository.findByTutorId(tutor.getId())).thenReturn(Optional.of(wallet));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> paymentService.initPayment(student.getId(), request)
+        );
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, exception.getStatusCode());
+        assertTrue(exception.getReason().contains("cadastro bancário pendente/irregular"));
+    }
+
+    @Test
+    @DisplayName("Deve forçar reconciliação e aprovar pagamento pendente")
+    void shouldForceReconciliationAndApprovePayment() {
+        Payment pendingPayment = Payment.builder()
+                .id(UUID.randomUUID())
+                .booking(booking)
+                .status(PaymentStatus.PENDING)
+                .externalReference("ext-reconcile-123")
+                .grossAmountCents(10000) 
+                .netAmountCents(9000)    
+                .build();
+
+        when(paymentRepository.findById(pendingPayment.getId())).thenReturn(Optional.of(pendingPayment));
+        when(paymentGateway.getPaymentStatus("ext-reconcile-123")).thenReturn(PaymentStatus.APPROVED);
+        when(walletRepository.findByTutorIdWithLock(tutor.getId())).thenReturn(Optional.of(wallet));
+        when(meetingLinkService.generateMeetingLink()).thenReturn("https://meet.jit.si/link");
+        when(paymentServiceProvider.getObject()).thenReturn(paymentService);
+
+        paymentService.forceReconciliation(pendingPayment.getId());
+
+        verify(paymentServiceProvider, times(1)).getObject();
+        
+        verify(walletRepository).save(wallet);
+    }
 
     private String generateHmacSha256(String data, String key) {
         try {
-            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes(), "HmacSHA256"));
             return java.util.HexFormat.of().formatHex(mac.doFinal(data.getBytes()));
         } catch (Exception e) {
