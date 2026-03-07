@@ -145,4 +145,56 @@ class FileStorageServiceTest {
                 () -> fileStorageService.deleteFile("/api/v1/files/..\\sistema32.dll")
         );
     }
+    
+    // =========================================================================
+    // NOVOS TESTES PARA COBRIR CONDIÇÕES NULAS E ERROS DE DISCO (IO)
+    // =========================================================================
+
+    @Test
+    @DisplayName("Deve rejeitar arquivo que não possui nenhuma extensão (extension == null)")
+    void shouldRejectFileWithNoExtension() {
+        MockMultipartFile mockFile = new MockMultipartFile(
+                "file",
+                "arquivo_sem_extensao", 
+                "application/octet-stream",
+                "dados".getBytes()
+        );
+
+        FileStorageException exception = assertThrows(
+                FileStorageException.class,
+                () -> fileStorageService.storeFile(mockFile)
+        );
+
+        assertEquals("Tipo de arquivo inválido ou não suportado. Use JPG, PNG ou PDF.", exception.getMessage());
+    }
+
+    @Test
+    @DisplayName("Deve capturar IOException e lançar FileStorageException ao salvar arquivo")
+    void shouldThrowExceptionOnIoErrorWhenStoring() throws IOException {
+        MultipartFile mockFile = mock(MultipartFile.class);
+        
+        when(mockFile.getOriginalFilename()).thenReturn("foto.jpg");
+        when(mockFile.getInputStream()).thenThrow(new IOException("Disco cheio"));
+
+        FileStorageException exception = assertThrows(
+                FileStorageException.class,
+                () -> fileStorageService.storeFile(mockFile)
+        );
+
+        assertTrue(exception.getMessage().contains("Falha ao armazenar o arquivo"));
+    }
+
+    @Test
+    @DisplayName("Segurança: validateFileNameStrictly deve rejeitar nome nulo ou vazio")
+    void shouldRejectNullOrEmptyFileName() {
+        assertThrows(
+                MyFileNotFoundException.class,
+                () -> fileStorageService.loadFileAsResource(null)
+        );
+
+        assertThrows(
+                MyFileNotFoundException.class,
+                () -> fileStorageService.loadFileAsResource("   ")
+        );
+    }
 }
