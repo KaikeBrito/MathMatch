@@ -1,17 +1,21 @@
 package com.example.mathmatch.modules.notifications.async;
 
-import com.example.mathmatch.config.RedisStreamConfig;
-import com.example.mathmatch.modules.notifications.dto.EmailRequest;
-import com.example.mathmatch.modules.notifications.service.impl.EmailSenderService; // Use a nova service com Thymeleaf
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import java.util.HashMap;
+import java.util.Map;
+
 import org.springframework.data.redis.connection.stream.ObjectRecord;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.stream.StreamListener;
 import org.springframework.stereotype.Component;
 
-import java.util.HashMap;
-import java.util.Map;
+import com.example.mathmatch.config.RedisStreamConfig;
+import com.example.mathmatch.modules.notifications.dto.EmailRequest;
+import com.example.mathmatch.modules.notifications.enums.NotificationType;
+import com.example.mathmatch.modules.notifications.service.impl.EmailSenderService; // Use a nova service com Thymeleaf
+import com.example.mathmatch.modules.notifications.service.impl.WebSocketNotificationService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Component
 @RequiredArgsConstructor
@@ -20,7 +24,8 @@ public class RedisStreamConsumer implements StreamListener<String, ObjectRecord<
 
     private final EmailSenderService emailService;
     private final StringRedisTemplate redisTemplate;
-
+    private final WebSocketNotificationService webSocketService;
+    
     @Override
     public void onMessage(ObjectRecord<String, EmailRequest> message) {
         EmailRequest request = message.getValue();
@@ -36,7 +41,15 @@ public class RedisStreamConsumer implements StreamListener<String, ObjectRecord<
                 request.type().getSubject(),  
                 templateVariables              
             );
-
+            
+            if (request.type() == NotificationType.PAYMENT_CONFIRMATION) {
+                webSocketService.sendPaymentConfirmed(
+                        request.to(), 
+                        request.params().get("bookingId"), 
+                        request.params().get("meetingLink")
+                );
+            }
+            
             acknowledge(message.getId().toString());
             log.info("✅ [REDIS] ACK confirmado para ID: {}", message.getId());
 
