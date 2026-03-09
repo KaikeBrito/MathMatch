@@ -10,6 +10,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.x-6DB33F?style=for-the-badge&logo=spring&logoColor=white)](https://spring.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-Streams_|_Cache-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
+[![WebSockets](https://img.shields.io/badge/WebSockets-STOMP-010101?style=for-the-badge&logo=socketdotio&logoColor=white)]()
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
 
 </div>
@@ -20,7 +21,7 @@
 
 O **MathMatch** é o *core backend* de uma plataforma digital projetada para democratizar o ensino personalizado. O sistema atua como o elo inteligente entre o aprendizado e o ensino. 
 
-O fluxo de negócio abrange desde a pesquisa otimizada de tutores no catálogo, agendamento de horários (*Availability Slots*), até a orquestração completa do **onboarding bancário (KYC)**, **cobrança com split de pagamentos**, notificação assíncrona e liberação de acesso à videoaula.
+O fluxo de negócio abrange desde a pesquisa otimizada de tutores no catálogo, agendamento de horários (*Availability Slots*), até a orquestração completa do **onboarding bancário (KYC)**, **cobrança com split de pagamentos**, e um sistema multicanal de notificações (assíncronas e em **tempo real**) para liberação de acesso à videoaula.
 
 ---
 
@@ -47,9 +48,12 @@ graph LR
         API[Core API / Controllers]
         SERVICES[Domain Services<br>Booking, Payment, Tutor]
         WORKER[Redis Stream Consumers<br>Async Notifications]
+        WS[WebSocket STOMP Broker<br>Real Time Engine]
         
         API --> SERVICES
         SERVICES --> WORKER
+        WORKER -->|Push Notifications| WS
+        SERVICES -->|Push Events| WS
     end
 
     subgraph Data ["Data Layer"]
@@ -64,9 +68,13 @@ graph LR
         Video[LiveKit / Jitsi<br>WebRTC Video]
     end
 
-    MobileApp -->|HTTPS/WSS| LB
-    WebApp -->|HTTPS/WSS| LB
+    MobileApp -->|HTTPS| LB
+    WebApp -->|HTTPS| LB
+    MobileApp -. WSS STOMP .-> LB
+    WebApp -. WSS STOMP .-> LB
+    
     LB --> API
+    LB -.-> WS
 
     SERVICES -->|Read/Write| DB
     SERVICES -->|Cache / Publish| Redis
@@ -75,6 +83,7 @@ graph LR
     SERVICES -->|Create Transactions| Payment
     Payment -.->|Webhooks HMAC| API
     SERVICES -->|Generate Room| Video
+
 ```
 
 * **Clean Code & SOLID:** Responsabilidades segregadas rigorosamente. Serviços de domínio não conhecem detalhes da camada web.
@@ -240,9 +249,11 @@ erDiagram
         uuid recipient_id FK
         uuid sender_id FK
     }
+
 ```
 
 ### Domínios Estratégicos
+
 1. **Domínio de Usuários (`users`, `tutor_profiles`, `subjects`):** Segregação entre dados básicos de autenticação (JWT/Spring Security) e metadados exclusivos de tutoria (rating, biografia, matérias).
 2. **Domínio de Agendamento (`availability_slots`, `bookings`, `reviews`):** Uso de controle de concorrência otimista (campo `version` via `@Version` do JPA) na tabela `availability_slots` para impedir *double-booking* na mesma fração de segundo.
 3. **Domínio Financeiro (`wallets`, `payments`, `invoices`):** Registro imutável processado estritamente em centavos (`_cents`) para evitar erros de ponto flutuante, espelhando a solidez das engenharias de *Payment Gateways*.
@@ -252,18 +263,29 @@ erDiagram
 ## 🔌 Integrações e Componentes Críticos
 
 ### 💸 Gateway de Pagamento (Asaas)
+
 * **Transações PIX & Split Nativo:** Orquestração de chamadas REST (`RestTemplate` com tipagem genérica via `ParameterizedTypeReference`) para gerar cobranças separando a *Platform Fee* do valor líquido do tutor.
 * **Onboarding & KYC:** Implementação de uma arquitetura *Fail-Fast*. Rejeitamos internamente cadastros que não possuam dados de compliance (CPF, CEP, Nascimento) antes de onerar a rede.
 * **Webhooks Protegidos:** `WebhookController` não confia em payloads abertos. Toda notificação de pagamento passa por validação criptográfica cruzada utilizando **HMAC SHA256**.
 
+### ⚡ Comunicação Real-Time (WebSockets & STOMP)
+
+Transformamos o projeto em uma plataforma reativa utilizando `spring-websocket` e mensageria STOMP para comunicação bidirecional de baixa latência.
+
+* **Segurança JWT no Handshake (Interceptor):** Como navegadores não suportam o header *Authorization* na abertura do WebSocket, implementamos um `JwtChannelInterceptor`. Ele intercepta o frame `CONNECT` do STOMP, valida o JWT e registra a sessão do usuário internamente no Spring Security, bloqueando acessos anônimos na camada de rede.
+* **Roteamento Privado e Push Notifications:** Integração multicanal onde os *Workers* do Redis chamam o `SimpMessagingTemplate` para enviar pop-ups em tempo real (via roteamento `/user/{uuid}/queue/notifications`) avisando o aluno sobre a confirmação de pagamento instantaneamente.
+
 ### 🛡️ File Storage (CWE-22 Mitigado)
+
 O módulo de upload foi submetido a um endurecimento (*Hardening*) de segurança:
+
 * Neutralização completa de ataques de **Path Traversal / Salto de Diretório (CWE-22)** utilizando validação estrita (Regex) e bloqueio de caracteres de navegação (`../`).
 * *Whitelisting* impositivo de extensões (apenas JPG, PNG e PDF são aceitos).
 * O servidor detém total soberania sobre o nome do arquivo gerado (`UUID`), descartando o input sujo do usuário.
 
-### ⚡ Mensageria e Caching (Redis)
-* **Redis Streams:** Desacoplamento de tarefas lentas. O envio de e-mails (Confirmação, Lembretes) não onera a requisição do usuário. O `AsyncNotificationProducer` posta o evento na fila e devolve o *response* em milissegundos.
+### 🚀 Mensageria e Caching (Redis)
+
+* **Redis Streams:** Desacoplamento de tarefas lentas. O envio de e-mails (Confirmação, Lembretes) não onera a requisição síncrona do usuário.
 * **Spring Cache (`@Cacheable`):** Catálogo de tutores salvo em cache de leitura rápida, com serialização customizada para lidar com conversão de classes genéricas e UUIDs, e invalidação cirúrgica via `@CacheEvict`.
 
 ---
@@ -272,11 +294,18 @@ O módulo de upload foi submetido a um endurecimento (*Hardening*) de segurança
 
 Desenvolvido sob rigorosos critérios de *Continuous Security* e testes automatizados.
 
-* **Testes Unitários de Alta Fidelidade:** Cobertura detalhada usando JUnit 5 e Mockito. Destaque para a interceptação de fluxos assíncronos usando `ArgumentCaptor` e a simulação de discos virtuais seguros usando `@TempDir` para testar o sistema de arquivos.
+* **Testes Unitários de Alta Fidelidade:** Cobertura detalhada usando JUnit 5 e Mockito. Destaque para a interceptação de eventos assíncronos via `ArgumentCaptor`, simulação de discos virtuais seguros usando `@TempDir`, e mock estrito de pacotes STOMP para provar a invulnerabilidade do `JwtChannelInterceptor`.
 * **Testes de Integração com Testcontainers:** Rejeição do uso de bancos em memória (H2) em favor de containers efêmeros e reais do **PostgreSQL** e **Redis**, garantindo 100% de paridade com o comportamento de Produção.
 * **Conformidade SonarCloud (Quality Gate Passed):**
-  * **0 Vulnerabilidades** e **0 Code Smells**.
-  * Código novo submetido a rigor de **>80% de cobertura (Coverage)** através da integração de pipeline via *JaCoCo*.
+* **0 Vulnerabilidades** e **0 Code Smells**.
+* Código novo submetido a rigor de **>80% de cobertura (Coverage)** através da integração de pipeline via *JaCoCo*.
+
+
 
 ---
+
 *MathMatch Backend API - Desenvolvido com foco em escalabilidade, observabilidade e código limpo.*
+
+```
+
+```
