@@ -1,5 +1,6 @@
 package com.example.mathmatch.modules.payment.controller;
 
+import com.example.mathmatch.config.security.RateLimit;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
 import com.example.mathmatch.modules.payment.dto.PaymentResponse;
@@ -22,6 +23,7 @@ public class PaymentController {
 
     @PostMapping
     @PreAuthorize("hasRole('STUDENT')")
+    @RateLimit(requests = 5, windowInSeconds = 60)
     public ResponseEntity<PaymentResponse> initPayment(
             @AuthenticationPrincipal User user,
             @RequestBody @Valid PaymentRequest request
@@ -36,6 +38,7 @@ public class PaymentController {
      */
     @PostMapping("/{paymentId}/reconcile")
     @PreAuthorize("hasRole('ADMIN')")
+    @RateLimit(requests = 10, windowInSeconds = 60)
     public ResponseEntity<PaymentResponse> reconcile(@PathVariable UUID paymentId) {
         return ResponseEntity.ok(paymentService.forceReconciliation(paymentId));
     }

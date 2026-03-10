@@ -57,28 +57,30 @@ services:
       # --- Spring Basics ---
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
       
-      # --- Database ---
-      # Constrói a URL completa para o Spring
-      - DB_URL=jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+      # --- Database (Forçando DNS do Docker para não dar erro) ---
+      - DB_URL=jdbc:postgresql://postgres:5432/${DB_NAME}
       - DB_USER=${DB_USER}
       - DB_PASSWORD=${DB_PASSWORD}
       
-      # --- Redis ---
-      - REDIS_HOST=${REDIS_HOST}
-      - REDIS_PORT=${REDIS_PORT}
+      # --- Redis (Forçando DNS do Docker para não dar erro) ---
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
       
       # --- Email ---
       - EMAIL_SEND=${EMAIL_SEND}
       - PASSWORD_SEND=${EMAIL_PASSWORD}
       
-      # --- Security & JWT (Mapeando nomes curtos do .env para nomes longos do Spring) ---
+      # --- Security & JWT ---
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - JWT_EXPIRATION=${JWT_EXPIRATION}
       - JWT_REFRESH_EXPIRATION=${JWT_REFRESH_EXPIRATION}
       
-      # --- Business Logic ---
+      # --- Business Logic & Vídeo (LiveKit) ---
       - MEETING_PROVIDER_URL=${MEETING_PROVIDER_URL}
       - MEETING_ROOM_PREFIX=${MEETING_ROOM_PREFIX}
+      - LIVEKIT_URL=${LIVEKIT_URL}
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
       
       # --- Pagamentos e Integrações ---
       - PAYMENT_WEBHOOK_SECRET=${PAYMENT_WEBHOOK_SECRET}

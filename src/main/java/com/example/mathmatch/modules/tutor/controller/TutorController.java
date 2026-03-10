@@ -1,5 +1,6 @@
 package com.example.mathmatch.modules.tutor.controller;
 
+import com.example.mathmatch.config.security.RateLimit;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.tutor.dto.AvailabilityRequest;
 import com.example.mathmatch.modules.tutor.dto.AvailabilityResponse;
@@ -28,6 +29,7 @@ public class TutorController {
     private final TutorService service;
 
     @GetMapping
+    @RateLimit(requests = 60, windowInSeconds = 60)
     public ResponseEntity<Page<TutorResponse>> search(
             @RequestParam(required = false) String subject,
             @RequestParam(required = false) Integer maxPrice,
@@ -59,6 +61,7 @@ public class TutorController {
 
     @PatchMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('TUTOR')")
+    @RateLimit(requests = 3, windowInSeconds = 3600)
     public ResponseEntity<TutorResponse> uploadAvatar(
             @AuthenticationPrincipal User user,
             @RequestParam("file") MultipartFile file
@@ -79,6 +82,7 @@ public class TutorController {
 
     @PostMapping("/me/availability")
     @PreAuthorize("hasRole('TUTOR')")
+    @RateLimit(requests = 30, windowInSeconds = 60)
     public ResponseEntity<Void> addAvailability(
             @AuthenticationPrincipal User user,
             @RequestBody @Valid AvailabilityRequest request

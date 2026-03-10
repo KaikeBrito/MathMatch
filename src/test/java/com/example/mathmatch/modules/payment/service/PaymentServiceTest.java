@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -40,7 +41,6 @@ import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
-import com.example.mathmatch.modules.booking.service.MeetingLinkService;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.payment.dto.GatewayResponse;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
@@ -69,7 +69,6 @@ class PaymentServiceTest {
     @Mock private BookingRepository bookingRepository;
     @Mock private PaymentGateway paymentGateway;
     @Mock private NotificationService notificationService;
-    @Mock private MeetingLinkService meetingLinkService;
     
     @Mock private WalletRepository walletRepository;
     @Mock private WalletTransactionRepository walletTransactionRepository;
@@ -78,7 +77,6 @@ class PaymentServiceTest {
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
 
-    // NOVO: Mock para o ObjectProvider que substituíu o self
     @Mock private ObjectProvider<PaymentService> paymentServiceProvider;
 
     private User student;
@@ -93,8 +91,6 @@ class PaymentServiceTest {
         ReflectionTestUtils.setField(paymentService, "platformFeePercentage", 0.10);
         ReflectionTestUtils.setField(paymentService, "webhookSecret", "secret");
         
-        // CORREÇÃO: Removemos a tentativa de injetar "self". O Mockito já injetou o paymentServiceProvider.
-
         student = new User();
         student.setId(UUID.randomUUID());
         student.setName("Student Name");
@@ -174,10 +170,10 @@ class PaymentServiceTest {
         String payload = "{\"id\":\"evt-1\"}";
         String validSignature = generateHmacSha256(payload, "secret");
         WebhookEvent event = WebhookEvent.builder()
-        		.id("evt-1")
-        		.externalId("ext-123")
-        		.eventType("PAYMENT_APPROVED")
-        		.build();
+                .id("evt-1")
+                .externalId("ext-123")
+                .eventType("PAYMENT_APPROVED")
+                .build();
 
         Payment payment = Payment.builder()
                 .id(UUID.randomUUID())
@@ -189,11 +185,9 @@ class PaymentServiceTest {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         when(paymentRepository.findByExternalReference("ext-123")).thenReturn(Optional.of(payment));
-        when(meetingLinkService.generateMeetingLink()).thenReturn("https://meet.jit.si/link");
         
         when(walletRepository.findByTutorIdWithLock(tutor.getId())).thenReturn(Optional.of(wallet));
 
-        // CORREÇÃO: Ensina o mock do ObjectProvider a devolver o nosso paymentService
         when(paymentServiceProvider.getObject()).thenReturn(paymentService);
 
         paymentService.processWebhook(event, validSignature, payload);
@@ -202,7 +196,9 @@ class PaymentServiceTest {
         
         assertEquals(PaymentStatus.APPROVED, payment.getStatus());
         assertEquals(BookingStatus.CONFIRMED, booking.getStatus());
-        assertEquals("https://meet.jit.si/link", booking.getMeetingUrl());
+        
+        // Verifica se o meeting url se manteve nulo, já que agora usamos arquitetura JIT
+        assertNull(booking.getMeetingUrl());
 
         assertEquals(9000, wallet.getBalanceCents());
         verify(walletRepository).save(wallet);
@@ -222,7 +218,6 @@ class PaymentServiceTest {
         when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
         when(paymentRepository.findActivePaymentByBookingId(booking.getId())).thenReturn(Optional.empty());
         
-        // Simula que a carteira não existe no banco
         when(walletRepository.findByTutorId(tutor.getId())).thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(
@@ -269,13 +264,12 @@ class PaymentServiceTest {
         when(paymentRepository.findById(pendingPayment.getId())).thenReturn(Optional.of(pendingPayment));
         when(paymentGateway.getPaymentStatus("ext-reconcile-123")).thenReturn(PaymentStatus.APPROVED);
         when(walletRepository.findByTutorIdWithLock(tutor.getId())).thenReturn(Optional.of(wallet));
-        when(meetingLinkService.generateMeetingLink()).thenReturn("https://meet.jit.si/link");
+        
         when(paymentServiceProvider.getObject()).thenReturn(paymentService);
 
         paymentService.forceReconciliation(pendingPayment.getId());
 
         verify(paymentServiceProvider, times(1)).getObject();
-        
         verify(walletRepository).save(wallet);
     }
 
