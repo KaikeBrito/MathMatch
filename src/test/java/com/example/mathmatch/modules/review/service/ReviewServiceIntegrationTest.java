@@ -98,6 +98,10 @@ class ReviewServiceIntegrationTest {
         registry.add("asaas.api.url", () -> "http://mock-asaas.com"); // URL Fictícia
         registry.add("asaas.api.key", () -> "mock-key");              // Chave Fictícia
        
+        registry.add("application.meeting.livekit.url", () -> "wss://mock-livekit.com");
+        registry.add("application.meeting.livekit.api-key", () -> "mock-key");
+        registry.add("application.meeting.livekit.api-secret", () -> "mock-secret-key-that-must-be-long-enough");
+        
         registry.add("spring.mail.username", () -> "test@mathmatch.com");
         registry.add("spring.mail.password", () -> "password");
         registry.add("spring.mail.host", () -> "localhost");

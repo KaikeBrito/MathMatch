@@ -1,7 +1,7 @@
 package com.example.mathmatch.modules.payment.service;
 
+import static org.junit.Assert.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -104,6 +104,10 @@ class PaymentServiceIntegrationTest {
         registry.add("application.meeting.provider-url", () -> "http://mock.com");
         registry.add("application.meeting.room-prefix", () -> "test-");
         
+        registry.add("application.meeting.livekit.url", () -> "wss://mock-livekit.com");
+        registry.add("application.meeting.livekit.api-key", () -> "mock-key");
+        registry.add("application.meeting.livekit.api-secret", () -> "mock-secret-key-that-must-be-long-enough");
+        
         registry.add("spring.mail.username", () -> "test@mathmatch.com");
         registry.add("spring.mail.password", () -> "password");
         registry.add("spring.mail.host", () -> "localhost");
@@ -205,7 +209,7 @@ class PaymentServiceIntegrationTest {
 
         Booking updatedBooking = bookingRepository.findById(savedPayment.getBooking().getId()).orElseThrow();
         assertEquals(BookingStatus.CONFIRMED, updatedBooking.getStatus());
-        assertNotNull(updatedBooking.getMeetingUrl());
+        assertNull(updatedBooking.getMeetingUrl());
 
         Wallet updatedWallet = walletRepository.findByTutorId(savedTutor.getId()).orElseThrow();
         assertEquals(4500, updatedWallet.getBalanceCents());

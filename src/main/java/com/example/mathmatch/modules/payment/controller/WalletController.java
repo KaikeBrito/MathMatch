@@ -1,5 +1,6 @@
 package com.example.mathmatch.modules.payment.controller;
 
+import com.example.mathmatch.config.security.RateLimit;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.payment.dto.*;
 import com.example.mathmatch.modules.payment.model.WalletTransaction;
@@ -30,6 +31,7 @@ public class WalletController {
 
     @PostMapping("/bank-account")
     @PreAuthorize("hasRole('TUTOR')")
+    @RateLimit(requests = 3, windowInSeconds = 3600)
     public ResponseEntity<Void> registerBankAccount(
             @AuthenticationPrincipal User user,
             @RequestBody @Valid BankAccountDTO dto
@@ -40,6 +42,7 @@ public class WalletController {
 
     @PostMapping("/withdraw")
     @PreAuthorize("hasRole('TUTOR')")
+    @RateLimit(requests = 3, windowInSeconds = 86400)
     public ResponseEntity<Void> requestWithdraw(
             @AuthenticationPrincipal User user,
             @RequestBody @Valid WithdrawRequestDTO request

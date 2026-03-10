@@ -1,15 +1,22 @@
 package com.example.mathmatch.modules.payment.controller;
 
+import java.util.UUID;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.example.mathmatch.config.security.RateLimit;
 import com.example.mathmatch.modules.payment.dto.WebhookEvent;
 import com.example.mathmatch.modules.payment.service.PaymentService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/webhooks")
@@ -30,6 +37,7 @@ public class WebhookController {
      * Recebe notificações do Gateway de Pagamento.
      */
     @PostMapping("/payment")
+    @RateLimit(requests = 500, windowInSeconds = 60)
     public ResponseEntity<Void> handlePaymentWebhook(
             @RequestHeader(value = "asaas-request-signature", required = false) String signature,
             @RequestBody String rawPayload

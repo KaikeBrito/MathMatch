@@ -1,6 +1,7 @@
 package com.example.mathmatch.modules.payment.service;
 
 import java.nio.charset.StandardCharsets;
+
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -23,7 +24,6 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
-import com.example.mathmatch.modules.booking.service.MeetingLinkService;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.payment.dto.GatewayResponse;
 import com.example.mathmatch.modules.payment.dto.PaymentRequest;
@@ -55,7 +55,6 @@ public class PaymentService {
     private final BookingRepository bookingRepository;
     private final PaymentGateway paymentGateway;
     private final NotificationService notificationService;
-    private final MeetingLinkService meetingLinkService;
 
     private final WalletRepository walletRepository;
     private final WalletTransactionRepository walletTransactionRepository;
@@ -235,9 +234,6 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.APPROVED);
         booking.setStatus(BookingStatus.CONFIRMED);
 
-        String videoLink = meetingLinkService.generateMeetingLink();
-        booking.setMeetingUrl(videoLink);
-
         paymentRepository.save(payment);
         bookingRepository.save(booking);
 
@@ -263,14 +259,18 @@ public class PaymentService {
                 log.info("📄 Solicitação de NF enviada (Async) para Pagamento {}", payment.getId());
             }
         });
+        
         String formattedDate = DateUtils.formatDateTime(booking.getSlot().getStartTime());
+        
+        String frontendAppUrl = "https://app.mathmatch.com/dashboard/bookings/" + booking.getId();
+        
         try {
             notificationService.sendPaymentConfirmation(
                     booking.getStudent().getEmail(),
                     booking.getStudent().getName(),
                     booking.getTutor().getUser().getName(),
                     formattedDate,
-                    videoLink
+                    frontendAppUrl
             );
         } catch (Exception e) {
             log.error("🔥 Erro não bloqueante ao enviar email: {}", e.getMessage());

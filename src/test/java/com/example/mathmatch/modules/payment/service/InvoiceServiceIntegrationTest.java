@@ -107,6 +107,10 @@ class InvoiceServiceIntegrationTest {
         registry.add("application.meeting.provider-url", () -> "http://mock.com");
         registry.add("application.meeting.room-prefix", () -> "test-");
         
+        registry.add("application.meeting.livekit.url", () -> "wss://mock-livekit.com");
+        registry.add("application.meeting.livekit.api-key", () -> "mock-key");
+        registry.add("application.meeting.livekit.api-secret", () -> "mock-secret-key-that-must-be-long-enough");
+        
         registry.add("spring.mail.username", () -> "test@mathmatch.com");
         registry.add("spring.mail.password", () -> "password");
         registry.add("spring.mail.host", () -> "localhost");
