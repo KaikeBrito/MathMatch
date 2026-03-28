@@ -16,17 +16,17 @@ import com.example.mathmatch.modules.tutor.model.TutorProfile;
 @Repository
 public interface TutorProfileRepository extends JpaRepository<TutorProfile, UUID> {
 
-	Optional<TutorProfile> findByUserId(UUID userId);
-	
-	@Query("SELECT t FROM TutorProfile t " +
-		       "JOIN t.subjects s " +
-		       "WHERE t.verified = true " +
-		       "AND (:subject IS NULL OR LOWER(s) LIKE LOWER(CONCAT('%', :subject, '%'))) " +
-		       "AND (:maxPrice IS NULL OR t.hourlyRateCents <= :maxPrice)")
-		Page<TutorProfile> searchTutors(
-		        @Param("subject") String subject, 
-		        @Param("maxPrice") Integer maxPrice, 
-		        Pageable pageable
-		);
-	
+    Optional<TutorProfile> findByUserId(UUID userId);
+  
+    @Query("SELECT t FROM TutorProfile t " +
+            "JOIN t.subjects s " +
+            "WHERE t.verified = true " +
+            "AND (:subject IS NULL OR LOWER(CAST(s.name AS string)) LIKE LOWER(CONCAT('%', CAST(:subject AS string), '%'))) " +
+            "AND (:maxPrice IS NULL OR t.hourlyRateCents <= :maxPrice)")
+    Page<TutorProfile> searchTutors(
+            @Param("subject") String subject, 
+            @Param("maxPrice") Integer maxPrice, 
+            Pageable pageable
+    );
+    
 }
