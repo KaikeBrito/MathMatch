@@ -3,11 +3,13 @@ package com.example.mathmatch.modules.auth.service;
 import com.example.mathmatch.modules.auth.dto.AuthResponse;
 import com.example.mathmatch.modules.auth.dto.LoginRequest;
 import com.example.mathmatch.modules.auth.dto.RefreshTokenRequest;
+import com.example.mathmatch.modules.auth.dto.ResetPasswordRequestDTO;
 import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
+import com.example.mathmatch.shared.exception.InvalidTokenException;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
 import lombok.RequiredArgsConstructor;
@@ -226,25 +228,26 @@ public class AuthService {
     }
 
     /**
-     * Finaliza o fluxo de recuperação. Valida a nova senha antes de salvar.
+     * Finaliza o fluxo de recuperação: valida o token no Redis (mesmo prefixo de {@link #forgotPassword}),
+     * aplica a política de senha forte, persiste o hash e remove o token de uso único.
      */
     @Transactional
-    public void resetPassword(String token, String newPassword) {
-        String redisKey = RESET_PREFIX + token;
-        
+    public void resetPassword(ResetPasswordRequestDTO request) {
+        String redisKey = RESET_PREFIX + request.token();
+
         String userIdStr = (String) redisTemplate.opsForValue().get(redisKey);
 
         if (userIdStr == null) {
-            throw new IllegalArgumentException("Link de recuperação expirado ou inválido.");
+            throw new InvalidTokenException("Link de recuperação expirado ou inválido.");
         }
-        
-        validateStrongPassword(newPassword);
+
+        validateStrongPassword(request.newPassword());
 
         UUID userId = UUID.fromString(userIdStr);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalStateException("Usuário não encontrado no sistema."));
+                .orElseThrow(() -> new IllegalArgumentException("Usuário vinculado ao token não encontrado."));
 
-        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);
 
         redisTemplate.delete(redisKey);

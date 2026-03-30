@@ -32,12 +32,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.example.mathmatch.modules.auth.dto.AuthResponse;
 import com.example.mathmatch.modules.auth.dto.LoginRequest;
 import com.example.mathmatch.modules.auth.dto.RefreshTokenRequest;
+import com.example.mathmatch.modules.auth.dto.ResetPasswordRequestDTO;
 import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
+import com.example.mathmatch.shared.exception.InvalidTokenException;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -167,5 +169,35 @@ class AuthServiceTest {
             eq(Duration.ofMinutes(30))
         );
         verify(notificationService).sendPasswordReset(eq(email), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("ResetPassword: Deve atualizar senha e remover token do Redis")
+    void shouldResetPasswordSuccessfully() {
+        String token = "reset-uuid";
+        String redisKey = "auth:reset:" + token;
+        UUID userId = UUID.randomUUID();
+        User user = User.builder().id(userId).email("john@mail.com").password("old").build();
+        var request = new ResetPasswordRequestDTO(token, "NovaSenha1!");
+
+        when(valueOperations.get(redisKey)).thenReturn(userId.toString());
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("NovaSenha1!")).thenReturn("encoded-new");
+
+        authService.resetPassword(request);
+
+        verify(userRepository).save(user);
+        assertEquals("encoded-new", user.getPassword());
+        verify(redisTemplate).delete(redisKey);
+    }
+
+    @Test
+    @DisplayName("ResetPassword: Deve lançar InvalidTokenException se token não existir no Redis")
+    void shouldFailResetPasswordWhenTokenMissing() {
+        var request = new ResetPasswordRequestDTO("bad", "NovaSenha1!");
+        when(valueOperations.get("auth:reset:bad")).thenReturn(null);
+
+        assertThrows(InvalidTokenException.class, () -> authService.resetPassword(request));
+        verify(userRepository, never()).save(any());
     }
 }

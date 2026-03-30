@@ -49,6 +49,12 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "Requisição inválida", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(InvalidTokenException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidToken(InvalidTokenException ex, HttpServletRequest request) {
+        log.warn("⚠️ Token inválido ou expirado: {}", ex.getMessage());
+        return buildResponse(HttpStatus.BAD_REQUEST, "Token inválido", ex.getMessage(), request);
+    }
+
     /**
      * Fallback para qualquer outro erro não mapeado (500)
      * Importante para o Sonar não reclamar de erros genéricos soltos.

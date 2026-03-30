@@ -33,6 +33,7 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
+                        // Inclui signup, login, confirm, forgot-password, reset-password (sem Bearer)
                         "/api/v1/auth/**",
                         "/v3/api-docs/**",
                         "/api/v1/tutors/**",

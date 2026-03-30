@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.mathmatch.config.security.RateLimit;
 import com.example.mathmatch.modules.auth.dto.AuthResponse;
 import com.example.mathmatch.modules.auth.dto.LoginRequest;
+import com.example.mathmatch.modules.auth.dto.ResetPasswordRequestDTO;
 import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.service.AuthService;
 
@@ -51,5 +52,11 @@ public class AuthController {
         service.forgotPassword(email);
         
         return ResponseEntity.ok(Collections.singletonMap("message", "Se o email existir, um link de recuperação foi enviado."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(@RequestBody @Valid ResetPasswordRequestDTO request) {
+        service.resetPassword(request);
+        return ResponseEntity.ok(Collections.singletonMap("message", "Senha redefinida com sucesso"));
     }
 }
