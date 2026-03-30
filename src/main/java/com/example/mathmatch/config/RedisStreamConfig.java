@@ -45,6 +45,8 @@ public class RedisStreamConfig {
                 streamListener
         );
 
+        container.start();
+        
         return container;
     }
 
