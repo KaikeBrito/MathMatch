@@ -31,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.files.FileStorageService;
 import com.example.mathmatch.modules.tutor.dto.AvailabilityRequest;
+import com.example.mathmatch.modules.tutor.dto.AvailabilityResponse;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
@@ -167,5 +168,56 @@ class TutorServiceTest {
         when(availabilitySlotRepository.existsOverlappingSlot(eq(tutorId), any(), any())).thenReturn(true);
 
         assertThrows(ResponseStatusException.class, () -> tutorService.addAvailability(tutorId, request));
+    }
+
+    @Test
+    @DisplayName("Deve retornar featured tutores")
+    void shouldGetFeaturedTutors() {
+        User user = new User();
+        user.setName("Featured");
+        TutorProfile profile = new TutorProfile();
+        profile.setUser(user);
+
+        when(tutorProfileRepository.findFeatured(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(profile)));
+
+        List<TutorResponse> res = tutorService.getFeaturedTutors(PageRequest.of(0, 6));
+        assertEquals(1, res.size());
+        assertEquals("Featured", res.get(0).name());
+    }
+
+    @Test
+    @DisplayName("Deve retornar slots disponíveis (mapeamento DTO)")
+    void shouldGetAvailableSlots() {
+        UUID tutorId = UUID.randomUUID();
+        AvailabilitySlot slot = AvailabilitySlot.builder()
+                .id(UUID.randomUUID())
+                .startTime(LocalDateTime.now().plusDays(1))
+                .endTime(LocalDateTime.now().plusDays(1).plusHours(1))
+                .isBooked(false)
+                .build();
+
+        when(availabilitySlotRepository.findAllByTutorIdAndStartTimeAfterAndIsBookedFalseOrderByStartTime(eq(tutorId), any()))
+                .thenReturn(List.of(slot));
+
+        List<AvailabilityResponse> res = tutorService.getAvailableSlots(tutorId);
+        assertEquals(1, res.size());
+        assertEquals(slot.getId(), res.get(0).id());
+    }
+
+    @Test
+    @DisplayName("Erro: deleteAvailability deve falhar se slot estiver booked")
+    void shouldThrowWhenDeletingBookedSlot() {
+        UUID tutorId = UUID.randomUUID();
+        UUID slotId = UUID.randomUUID();
+        AvailabilitySlot slot = AvailabilitySlot.builder()
+                .id(slotId)
+                .isBooked(true)
+                .build();
+
+        when(availabilitySlotRepository.findByIdAndTutorUserId(slotId, tutorId))
+                .thenReturn(Optional.of(slot));
+
+        assertThrows(ResponseStatusException.class, () -> tutorService.deleteAvailability(tutorId, slotId));
     }
 }
