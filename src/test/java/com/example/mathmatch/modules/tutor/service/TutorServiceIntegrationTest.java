@@ -174,19 +174,14 @@ class TutorServiceIntegrationTest {
         assertThat(response).isNotNull();
         assertThat(response.bio()).isEqualTo("Bio Original");
 
-        Cache cache = cacheManager.getCache("tutors");
-        assertThat(cache).isNotNull();
+        // Verificação funcional do cache (mais robusta do que inspecionar a implementação do Cache):
+        // altera o dado no banco e confirma que a 2ª chamada ainda retorna o valor original (cache hit).
+        profile.setBio("Bio Alterada no Banco");
+        tutorProfileRepository.save(profile);
 
-        Cache.ValueWrapper wrapper = cache.get(userId);
-        if (wrapper == null) {
-            wrapper = cache.get(userId.toString());
-        }
-        
-        assertThat(wrapper).isNotNull(); 
-        assertThat(wrapper.get()).isNotNull();
-        
-        TutorResponse cachedValue = (TutorResponse) wrapper.get();
-        assertThat(cachedValue.bio()).isEqualTo("Bio Original");
+        TutorResponse secondCall = tutorService.getProfile(userId);
+        assertThat(secondCall).isNotNull();
+        assertThat(secondCall.bio()).isEqualTo("Bio Original");
     }
 
     @Test
