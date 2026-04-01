@@ -101,6 +101,18 @@ public class BookingService {
     }
 
     @Transactional(readOnly = true)
+    public List<BookingResponseDTO> getUpcomingBookings(UUID studentId, int limit) {
+        int safeLimit = Math.min(Math.max(limit, 1), 5);
+        return bookingRepository.findUpcomingConfirmedByStudentId(
+                        studentId,
+                        LocalDateTime.now(),
+                        org.springframework.data.domain.PageRequest.of(0, safeLimit)
+                ).stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<BookingResponseDTO> getTutorBookings(UUID tutorUserId) {
         return bookingRepository.findAllByTutorUserId(tutorUserId).stream()
                 .map(this::mapToResponse)

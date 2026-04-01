@@ -110,6 +110,13 @@ public class TutorService {
         return tutorProfileRepository.searchTutors(subject, maxPrice, pageable)
                 .map(this::mapToResponse);
     }
+
+    @Transactional(readOnly = true)
+    public List<TutorResponse> getFeaturedTutors(Pageable pageable) {
+        return tutorProfileRepository.findFeatured(pageable)
+                .map(this::mapToResponse)
+                .toList();
+    }
     
     @Transactional(readOnly = true)
     @Cacheable(value = "tutor-slots", key = "#userId")

@@ -17,6 +17,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.util.StringUtils;
+import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 
@@ -65,11 +66,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                     
-                    log.info("✅ [Security] Usuário autenticado via JWT: {}", userEmailOrId);
+                    log.info("✅ [Security] Usuário autenticado via JWT: {} | authorities={}",
+                            userEmailOrId, userDetails.getAuthorities());
                 }
             }
         } catch (Exception e) {
-            log.error("❌ [Security] Falha ao processar o Token JWT: {}", e.getMessage());
+            // Se o cliente mandou Bearer e ele é inválido/expirado, responda 401 (evita 403 “fantasma” no @PreAuthorize)
+            log.warn("❌ [Security] Token JWT inválido/expirado: {}", e.getMessage());
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            return;
         }
 
         filterChain.doFilter(request, response);

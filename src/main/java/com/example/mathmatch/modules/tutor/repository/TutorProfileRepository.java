@@ -28,5 +28,10 @@ public interface TutorProfileRepository extends JpaRepository<TutorProfile, UUID
             @Param("maxPrice") Integer maxPrice, 
             Pageable pageable
     );
+
+    @Query("SELECT t FROM TutorProfile t " +
+           "WHERE t.verified = true " +
+           "ORDER BY t.averageRating DESC, t.reviewCount DESC")
+    Page<TutorProfile> findFeatured(Pageable pageable);
     
 }
