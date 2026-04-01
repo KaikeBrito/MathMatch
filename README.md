@@ -102,6 +102,7 @@ A base relacional (PostgreSQL) foi estritamente normalizada visando integridade 
 ```mermaid
 erDiagram
     users ||--o| tutor_profiles : "has"
+    users ||--o| student_profiles : "has"
     users ||--o{ bookings : "student books"
     users ||--o{ chat_messages : "sends/receives"
     
@@ -113,11 +114,18 @@ erDiagram
     tutor_profiles ||--o| wallets : "holds"
     tutor_profiles ||--o{ wallet_transactions : "has"
 
+    student_profiles ||--o{ student_subjects_interest : "interested in"
+    subjects ||--o{ student_subjects_interest : "interest for"
+
+    student_profiles ||--o{ student_achievements : "earns"
+    achievement_definitions ||--o{ student_achievements : "awarded to"
+
     availability_slots ||--o| bookings : "reserved in"
     
     bookings ||--o| reviews : "receives"
     bookings ||--o| payments : "generates"
     bookings ||--o{ chat_messages : "contains"
+    bookings ||--o| booking_completion_events : "checkpointed"
     
     payments ||--o| invoices : "issues"
 
@@ -151,9 +159,24 @@ erDiagram
         boolean verified
     }
 
+    student_profiles {
+        uuid user_id PK, FK
+        varchar grade
+    }
+
     subjects {
         uuid id PK
         varchar name
+    }
+
+    tutors_subjects_association {
+        uuid tutor_id PK, FK
+        uuid subject_id PK, FK
+    }
+
+    student_subjects_interest {
+        uuid student_id PK, FK
+        uuid subject_id PK, FK
     }
 
     bookings {
@@ -167,6 +190,29 @@ erDiagram
         uuid slot_id FK
         uuid student_id FK
         uuid tutor_id FK
+    }
+
+    booking_completion_events {
+        uuid booking_id PK, FK
+        timestamp processed_at
+    }
+
+    achievement_definitions {
+        uuid id PK
+        varchar code
+        varchar name
+        varchar description
+        varchar criteria_type
+        integer threshold
+        boolean active
+        timestamp created_at
+    }
+
+    student_achievements {
+        uuid id PK
+        uuid student_id FK
+        uuid achievement_id FK
+        timestamp earned_at
     }
 
     payments {
