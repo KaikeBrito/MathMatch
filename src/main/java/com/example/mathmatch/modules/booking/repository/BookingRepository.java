@@ -86,6 +86,21 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
            "ORDER BY s.startTime ASC")  
     List<Booking> findUpcomingByStudentId(@Param("studentId") UUID studentId, 
                                           @Param("now") LocalDateTime now);
+    
+    /**
+     * Próxima aula do aluno (apenas confirmadas/pagas).
+     */
+    @Query("SELECT b FROM Booking b " +
+           "JOIN FETCH b.tutor t " +
+           "JOIN FETCH t.user " +
+           "JOIN FETCH b.slot s " +
+           "WHERE b.student.id = :studentId " +
+           "AND b.status = com.example.mathmatch.modules.booking.model.BookingStatus.CONFIRMED " +
+           "AND s.startTime >= :now " +
+           "ORDER BY s.startTime ASC")
+    List<Booking> findUpcomingConfirmedByStudentId(@Param("studentId") UUID studentId,
+                                                   @Param("now") LocalDateTime now,
+                                                   org.springframework.data.domain.Pageable pageable);
 
     /**
      * Busca aulas PASSADAS do aluno (Ordenadas da mais recente para a mais antiga).
@@ -99,6 +114,46 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
            "ORDER BY s.startTime DESC") 
     List<Booking> findPastByStudentId(@Param("studentId") UUID studentId, 
                                       @Param("now") LocalDateTime now);
+
+    /**
+     * Contagem de aulas concluídas por tempo (CONFIRMED + slot.endTime < now).
+     */
+    @Query("SELECT COUNT(b) FROM Booking b " +
+           "JOIN b.slot s " +
+           "WHERE b.student.id = :studentId " +
+           "AND b.status = com.example.mathmatch.modules.booking.model.BookingStatus.CONFIRMED " +
+           "AND s.endTime < :now")
+    long countCompletedLessonsByStudent(@Param("studentId") UUID studentId, @Param("now") LocalDateTime now);
+
+    /**
+     * Soma de horas estudadas: soma de (end-start) em horas para aulas concluídas por tempo.
+     * Implementação nativa para Postgres (EXTRACT(EPOCH FROM interval)).
+     */
+    @Query(value = """
+            SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (s.end_time - s.start_time)) / 3600.0), 0)
+            FROM bookings b
+            JOIN availability_slots s ON s.id = b.slot_id
+            WHERE b.student_id = :studentId
+              AND b.status = 'CONFIRMED'
+              AND s.end_time < :now
+            """, nativeQuery = true)
+    double sumCompletedHoursByStudent(@Param("studentId") UUID studentId, @Param("now") LocalDateTime now);
+
+    /**
+     * Lista de bookings que já terminaram (por tempo), ainda não processadas pelo motor de gamificação.
+     */
+    @Query(value = """
+            SELECT b.*
+            FROM bookings b
+            JOIN availability_slots s ON s.id = b.slot_id
+            LEFT JOIN booking_completion_events e ON e.booking_id = b.id
+            WHERE b.status = 'CONFIRMED'
+              AND s.end_time < :now
+              AND e.booking_id IS NULL
+            ORDER BY s.end_time ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Booking> findUnprocessedCompletedBookings(@Param("now") LocalDateTime now, @Param("limit") int limit);
     /**
      * Busca aulas FUTURAS do tutor.
      */

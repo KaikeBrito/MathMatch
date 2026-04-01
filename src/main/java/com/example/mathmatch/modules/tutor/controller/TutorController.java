@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -42,6 +43,14 @@ public class TutorController {
     @GetMapping("/{id}")
     public ResponseEntity<TutorResponse> getTutorById(@PathVariable UUID id) {
         return ResponseEntity.ok(service.getProfile(id));
+    }
+
+    @GetMapping("/featured")
+    public ResponseEntity<List<TutorResponse>> featured(
+            @RequestParam(defaultValue = "6") int limit
+    ) {
+        int safeLimit = Math.min(Math.max(limit, 1), 12);
+        return ResponseEntity.ok(service.getFeaturedTutors(PageRequest.of(0, safeLimit)));
     }
 
     @GetMapping("/me")

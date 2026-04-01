@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -52,6 +53,15 @@ public class BookingController {
             @AuthenticationPrincipal User user
     ) {
         return ResponseEntity.ok(service.getStudentBookings(user.getId()));
+    }
+
+    @GetMapping("/upcoming")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ResponseEntity<List<BookingResponseDTO>> getUpcoming(
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "1") int limit
+    ) {
+        return ResponseEntity.ok(service.getUpcomingBookings(user.getId(), limit));
     }
     
     /**
