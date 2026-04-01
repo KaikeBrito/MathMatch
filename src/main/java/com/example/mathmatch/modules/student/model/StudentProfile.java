@@ -1,6 +1,7 @@
 package com.example.mathmatch.modules.student.model;
 
 import com.example.mathmatch.modules.auth.model.User;
+import com.example.mathmatch.modules.payment.enums.PaymentMethod;
 import com.example.mathmatch.modules.tutor.model.Subject;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -31,6 +32,10 @@ public class StudentProfile {
 
     @Column(name = "grade")
     private String grade;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "preferred_payment_method", length = 30)
+    private PaymentMethod preferredPaymentMethod;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
