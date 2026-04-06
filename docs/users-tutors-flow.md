@@ -13,6 +13,17 @@ Separação entre **perfil de usuário** (identidade: nome, telefone, etc.) e **
 - **Service:** `modules.user.service.UserService`
 - **Persistência:** `UserRepository` → tabela `users`
 
+## Catálogo de matérias (`/api/v1/subjects`)
+
+| Método | Caminho | Auth | Descrição |
+|--------|---------|------|-----------|
+| GET | `/api/v1/subjects` | Público (permitAll) | Lista todas as matérias (`id`, `name`), ordenadas por nome |
+
+- **Controller:** `modules.tutor.controller.SubjectController`
+- **Persistência:** `SubjectRepository` → tabela `subjects`
+
+Para as matérias de **interesse do aluno** logado, usar `GET /api/v1/students/me/subjects` (ver `student-flow.md`).
+
 ## Tutors (`/api/v1/tutors`)
 
 | Método | Caminho | Auth | Descrição |
