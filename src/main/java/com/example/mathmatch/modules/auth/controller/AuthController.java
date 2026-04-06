@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.mathmatch.config.security.RateLimit;
 import com.example.mathmatch.modules.auth.dto.AuthResponse;
 import com.example.mathmatch.modules.auth.dto.LoginRequest;
+import com.example.mathmatch.modules.auth.dto.RefreshTokenRequest;
 import com.example.mathmatch.modules.auth.dto.ResetPasswordRequestDTO;
 import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.service.AuthService;
@@ -39,6 +40,11 @@ public class AuthController {
     @RateLimit(requests = 5, windowInSeconds = 60) 
     public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request) {
         return ResponseEntity.ok(service.login(request));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@RequestBody @Valid RefreshTokenRequest request) {
+        return ResponseEntity.ok(service.refreshToken(request));
     }
 
     @GetMapping("/confirm")

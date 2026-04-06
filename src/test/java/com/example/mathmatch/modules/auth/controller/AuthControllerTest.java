@@ -2,6 +2,7 @@ package com.example.mathmatch.modules.auth.controller;
 
 import com.example.mathmatch.modules.auth.dto.AuthResponse;
 import com.example.mathmatch.modules.auth.dto.LoginRequest;
+import com.example.mathmatch.modules.auth.dto.RefreshTokenRequest;
 import com.example.mathmatch.modules.auth.dto.ResetPasswordRequestDTO;
 import com.example.mathmatch.modules.auth.dto.SignupRequest;
 import com.example.mathmatch.modules.auth.model.Role;
@@ -69,6 +70,26 @@ class AuthControllerTest {
         var entity = controller.login(LoginRequest.builder().email("john@test.com").password("123456").build());
         assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(entity.getBody()).isEqualTo(response);
+    }
+
+    @Test
+    void refresh_shouldReturn200() {
+        AuthService service = mock(AuthService.class);
+        AuthController controller = new AuthController(service);
+
+        AuthResponse response = AuthResponse.builder()
+                .accessToken("new-access")
+                .refreshToken("same-refresh")
+                .userId(UUID.randomUUID())
+                .name("John")
+                .role("STUDENT")
+                .build();
+        when(service.refreshToken(any(RefreshTokenRequest.class))).thenReturn(response);
+
+        var entity = controller.refresh(new RefreshTokenRequest("same-refresh"));
+        assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(entity.getBody()).isEqualTo(response);
+        verify(service).refreshToken(any(RefreshTokenRequest.class));
     }
 
     @Test

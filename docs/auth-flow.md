@@ -8,13 +8,12 @@ Fluxos de cadastro, login, confirmação de e-mail e recuperação de senha. Tok
 |--------|---------|-----------|
 | POST | `/api/v1/auth/signup` | Cadastro (rate limit: 3/h) |
 | POST | `/api/v1/auth/login` | Login (rate limit: 5/min) |
+| POST | `/api/v1/auth/refresh` | Novo access token (`refresh_token` ou `refreshToken` no body) |
 | GET | `/api/v1/auth/confirm?token=` | Confirmação de e-mail |
 | POST | `/api/v1/auth/forgot-password` | Solicita recuperação de senha (e-mail com link se o usuário existir) |
 | POST | `/api/v1/auth/reset-password` | Redefine senha com token válido (`ResetPasswordRequestDTO`) |
 
 Rotas em `/api/v1/auth/**` são ignoradas pelo `JwtAuthenticationFilter` (não exigem `Authorization`).
-
-O `AuthService` também expõe `refreshToken(RefreshTokenRequest)` para renovação de access token; se ainda não houver endpoint REST público mapeado para ele, o cliente pode usar apenas os tokens retornados em signup/login até um `/refresh` ser adicionado.
 
 ## Componentes
 
