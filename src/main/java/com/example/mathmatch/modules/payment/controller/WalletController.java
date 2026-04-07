@@ -7,6 +7,7 @@ import com.example.mathmatch.modules.payment.model.WalletTransaction;
 import com.example.mathmatch.modules.payment.service.WalletService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -15,10 +16,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/wallet")
 @RequiredArgsConstructor
+@Tag(name = "Wallet", description = "Carteira do tutor: saldo, conta bancária, saques e extrato")
 public class WalletController {
 
     private final WalletService walletService;
@@ -55,7 +58,7 @@ public class WalletController {
     @PreAuthorize("hasRole('TUTOR')")
     public ResponseEntity<Page<WalletTransactionResponse>> getHistory(
             @AuthenticationPrincipal User user,
-            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+            @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         Page<WalletTransaction> transactions = walletService.getHistory(user.getId(), pageable);
         

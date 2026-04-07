@@ -15,6 +15,7 @@ import java.io.IOException;
 @RequestMapping("/api/v1/files")
 @RequiredArgsConstructor
 @Slf4j
+@io.swagger.v3.oas.annotations.tags.Tag(name = "Files", description = "Download de arquivos armazenados (avatares, certificados)")
 public class FileController {
 
     private final FileStorageService fileStorageService;

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.mathmatch.config.security.RateLimit;
 import com.example.mathmatch.modules.auth.model.User;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import com.example.mathmatch.modules.booking.dto.BookingHistoryDTO;
 import com.example.mathmatch.modules.booking.dto.BookingResponseDTO;
 import com.example.mathmatch.modules.booking.dto.CreateBookingDTO;
@@ -31,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/v1/bookings")
 @RequiredArgsConstructor
+@Tag(name = "Bookings", description = "Agendamento de aulas, histórico e acesso à sala de vídeo")
 public class BookingController {
 
     private final BookingService service;

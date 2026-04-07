@@ -20,13 +20,14 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.security.Principal;
 import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
 @Slf4j
+@Tag(name = "Messages", description = "Chat REST entre aluno e tutor")
 public class ChatController {
 
     private final SimpMessagingTemplate messagingTemplate;

@@ -17,11 +17,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/webhooks")
 @RequiredArgsConstructor
 @Slf4j
+@Tag(name = "Webhooks", description = "Callbacks do gateway de pagamento (uso exclusivo do provedor)")
 public class WebhookController {
 
     private final PaymentService paymentService;
