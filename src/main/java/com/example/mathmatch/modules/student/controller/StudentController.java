@@ -9,6 +9,7 @@ import com.example.mathmatch.modules.student.dto.UpdateStudentPaymentsRequestDTO
 import com.example.mathmatch.modules.student.dto.UpdateStudentProfileRequestDTO;
 import com.example.mathmatch.modules.student.service.StudentDashboardService;
 import com.example.mathmatch.modules.student.service.StudentPaymentsService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,6 +25,7 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/v1/students/me")
 @RequiredArgsConstructor
+@Tag(name = "Students", description = "Dashboard, perfil, matérias e pagamentos do aluno")
 public class StudentController {
 
     private final StudentDashboardService dashboardService;

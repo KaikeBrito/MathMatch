@@ -4,6 +4,16 @@ Relatório de integração: código em `flutter_match_math/lib` (Flutter + Dio) 
 
 **Nota:** Este documento reflete um snapshot da análise; após mudanças no app ou no OpenAPI, vale regerar a auditoria (ver [prompt-frontend-api-audit.md](prompt-frontend-api-audit.md)).
 
+### Correções já aplicadas no backend (Sprint 1)
+
+| Problema original | Resolução |
+|-------------------|-----------|
+| `POST /auth/refresh` "inexistente" | **Falso positivo** — endpoint já existia; adicionado `@Tag`/`@Operation` no SpringDoc para aparecer no Swagger |
+| `GET /api/v1/subjects` "inexistente" | **Falso positivo** — `SubjectController` já existia; adicionado `@Tag`/`@Operation` |
+| `GET /auth/confirm` retorna `String` | **Corrigido** — agora retorna `Map<String, String>` com `{"message": "..."}`, consistente com demais endpoints auth |
+| Paginação `Pageable` como objeto no OpenAPI | **Corrigido** — `@ParameterObject` adicionado em `ReviewController` e `WalletController`; OpenAPI agora gera `page`/`size`/`sort` como query params |
+| Controllers sem `@Tag` no Swagger | **Corrigido** — todos os 11 controllers anotados com `@Tag` para cobertura completa no OpenAPI |
+
 ---
 
 ## 1. Resumo executivo
@@ -145,6 +155,41 @@ Com base em busca no `lib/`:
 6. Revisar envio de `cpf` em `PATCH /students/me/payments` vs contrato.
 7. Decidir sobre **AgendaScreen**: integrar na navegação com APIs corretas ou remover módulo morto.
 8. *(Opcional)* Expor no app `GET /bookings/student` e `GET /bookings/tutor` se forem a fonte oficial de listas simples (hoje o histórico composto cobre o caso).
+
+---
+
+---
+
+## 8. Ações pendentes no frontend (Flutter)
+
+Abaixo as tarefas que devem ser executadas no repositório `flutter_match_math`. Ordenadas por sprint/prioridade.
+
+### Sprint 1 — Alinhamento com correções do backend
+
+| # | Arquivo (estimado) | Ação |
+|---|--------------------|------|
+| 1.5 | `auth_remote_datasource.dart` | `confirm()` agora recebe JSON `{"message": "..."}` — manter o parse como `Map<String, dynamic>` (backend foi corrigido) |
+| 1.6 | `tutor_remote_datasource.dart` | Trocar query param `search` por `subject` (é o que `TutorController.search()` aceita no backend) |
+
+### Sprint 2 — Limpeza de código morto e DTOs
+
+| # | Arquivo (estimado) | Ação |
+|---|--------------------|------|
+| 2.1 | `student_remote_datasource.dart`, provider | Remover `PATCH /api/v1/students/me` (sem sufixo) e o `studentProfileNotifierProvider` não referenciado por nenhuma tela |
+| 2.2 | Módulo `lessons/` | Remover `AgendaScreen`, `lessons_remote_datasource.dart` (GET/DELETE `/api/v1/lessons`) ou refatorar para usar endpoints de bookings |
+| 2.3 | `student_payments_remote_datasource.dart` | Remover envio de `cpf` no PATCH `/students/me/payments` — o DTO backend só aceita `preferredMethod` |
+| 2.4 | `auth_remote_datasource.dart` | Garantir que `resetPassword()` envia `token` + `newPassword` (campos do `ResetPasswordRequestDTO` no backend), não `password` + `newPassword` |
+| 2.5 | `api_constants.dart` | Atualizar comentários desatualizados (ex.: "sem GET /users/me" — o endpoint existe) |
+| 2.6 | `*_test.dart` | Escrever/atualizar testes unitários para os datasources corrigidos |
+
+### Sprint 3 — Polimento
+
+| # | Arquivo (estimado) | Ação |
+|---|--------------------|------|
+| 3.1 | Módulo `lessons/` / produto | Decidir se `AgendaScreen` será reintegrada usando APIs de bookings ou removida permanentemente |
+| 3.2 | Produto | Avaliar uso de `GET /bookings/student` e `GET /bookings/tutor` (endpoints "flat") no app |
+| 3.3 | `MainShell` widget | Ocultar itens de menu por papel (tutor não vê opções de aluno e vice-versa) |
+| 3.5 | — | Regerar auditoria final e validar zero gaps |
 
 ---
 

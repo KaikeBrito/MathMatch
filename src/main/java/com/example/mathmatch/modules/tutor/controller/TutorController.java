@@ -7,6 +7,7 @@ import com.example.mathmatch.modules.tutor.dto.AvailabilityResponse;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.service.TutorService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -25,6 +26,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/tutors")
 @RequiredArgsConstructor
+@Tag(name = "Tutors", description = "Catálogo de tutores, perfil, disponibilidade e avatar")
 public class TutorController {
 
     private final TutorService service;

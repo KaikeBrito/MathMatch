@@ -114,5 +114,17 @@ class AuthControllerTest {
         assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(entity.getBody()).isEqualTo(Map.of("message", "Senha redefinida com sucesso"));
     }
+
+    @Test
+    void confirm_shouldReturnJsonMap() {
+        AuthService service = mock(AuthService.class);
+        AuthController controller = new AuthController(service);
+        when(service.confirmToken("abc")).thenReturn("Email confirmado com sucesso! Sua conta está ativa.");
+
+        var entity = controller.confirm("abc");
+        assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(entity.getBody()).containsEntry("message", "Email confirmado com sucesso! Sua conta está ativa.");
+        verify(service).confirmToken("abc");
+    }
 }
 

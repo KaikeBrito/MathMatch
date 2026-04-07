@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 
 import java.util.UUID;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -18,10 +19,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/reviews")
 @RequiredArgsConstructor
+@Tag(name = "Reviews", description = "Avaliações de aulas por alunos")
 public class ReviewController {
 
     private final ReviewService reviewService;
@@ -39,7 +42,7 @@ public class ReviewController {
     @GetMapping("/tutor/{tutorId}")
     public ResponseEntity<Page<ReviewResponseDTO>> getTutorReviews(
             @PathVariable UUID tutorId,
-            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+            @ParameterObject @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(reviewService.getReviewsByTutor(tutorId, pageable));
     }
