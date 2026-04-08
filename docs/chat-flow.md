@@ -62,7 +62,7 @@ sequenceDiagram
 
     Client->>ChatController: GET /api/v1/messages/{recipientId}?page=&size=
     ChatController->>ChatService: getChatHistory(userId, recipientId, pageable)
-    ChatService->>ChatRepository: query paginada (cache condicional pág. 0)
+    ChatService->>ChatRepository: query paginada
     ChatRepository->>DB: SELECT chat_messages ...
     DB-->>ChatRepository: Page ChatMessage
     ChatService-->>ChatController: Page
