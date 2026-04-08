@@ -73,12 +73,20 @@ Propriedades obrigatórias de integrações externas são validadas **antes** da
 | Classe              | Prefixo                    | Campos validados                                                                                   |
 | ------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
 | `JwtProperties`     | `application.security.jwt` | `secretKey` (NotBlank), `expiration` (Positive), `refreshToken` (Positive)                         |
-| `PaymentProperties` | `application.payment`      | `platformFeePercentage` (Positive), `webhookSecret` (NotBlank)                                     |
+| `PaymentProperties` | `application.payment`      | `platformFeePercentage` (Positive); pelo menos um de `webhookAccessToken` ou `webhookSecret` (`@AssertTrue`) |
 | `AsaasProperties`   | `asaas.api`                | `url` (NotBlank), `key` (NotBlank)                                                                 |
 | `MeetingProperties` | `application.meeting`      | `providerUrl`, `roomPrefix`, `livekit.url`, `livekit.apiKey`, `livekit.apiSecret` (todos NotBlank) |
 
 
 Se qualquer propriedade estiver ausente ou inválida, o Spring **recusa iniciar** e imprime a causa no log. Isso evita falhas silenciosas em runtime (ex.: NPE ao assinar JWT, erro criptográfico em webhook).
+
+**Perfil `prod`:** `ProductionSecretsValidator` valida JWT com tamanho mínimo e presença de `webhook-access-token` e/ou `webhook-secret` antes de aceitar tráfego.
+
+**Webhooks Asaas:** o mecanismo documentado é o header `asaas-access-token` (propriedade `application.payment.webhook-access-token`). Se `webhook-secret` estiver definido, o corpo é validado com HMAC-SHA256 no header `asaas-request-signature` (hex, comparação case-insensitive). Ambos podem ser usados em conjunto.
+
+**Proxy reverso:** `server.forward-headers-strategy: framework` está em `application-dev.yml`, `application-hom.yml` e `application-prod.yml` para que `Forwarded` / `X-Forwarded-*` alimentem URLs e, com Tomcat, o IP visto pelo rate limit quando o proxy estiver configurado corretamente.
+
+**Notificações (Redis Streams):** após 3 falhas ao enviar e-mail no consumer, a mensagem é gravada no stream `mathmatch:emails:dlq` e o registro original recebe ACK para não ficar preso no PEL indefinidamente.
 
 ## RestTemplate com timeouts (Asaas)
 

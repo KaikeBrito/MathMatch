@@ -92,6 +92,8 @@ class PaymentServiceTest {
         
         lenient().when(paymentProperties.getPlatformFeePercentage()).thenReturn(0.10);
         lenient().when(paymentProperties.getWebhookSecret()).thenReturn("secret");
+        lenient().when(paymentProperties.hasHmacSecret()).thenReturn(true);
+        lenient().when(paymentProperties.hasWebhookAccessToken()).thenReturn(false);
         
         student = new User();
         student.setId(UUID.randomUUID());
@@ -193,7 +195,7 @@ class PaymentServiceTest {
 
         when(paymentServiceProvider.getObject()).thenReturn(paymentService);
 
-        paymentService.processWebhook(event, validSignature, payload);
+        paymentService.processWebhook(event, null, validSignature, payload);
 
         triggerAfterCommit();
         
@@ -275,6 +277,57 @@ class PaymentServiceTest {
 
         verify(paymentServiceProvider, times(1)).getObject();
         verify(walletRepository).save(wallet);
+    }
+
+    @Test
+    @DisplayName("Deve processar webhook só com asaas-access-token (documentação Asaas)")
+    void shouldProcessWebhookWithAccessTokenOnly() {
+        when(paymentProperties.hasHmacSecret()).thenReturn(false);
+        when(paymentProperties.hasWebhookAccessToken()).thenReturn(true);
+        when(paymentProperties.getWebhookAccessToken()).thenReturn("asaas-token-xyz");
+
+        String payload = "{\"id\":\"evt-2\"}";
+        WebhookEvent event = WebhookEvent.builder()
+                .id("evt-2")
+                .externalId("ext-123")
+                .eventType("PAYMENT_APPROVED")
+                .build();
+
+        Payment payment = Payment.builder()
+                .id(UUID.randomUUID())
+                .booking(booking)
+                .status(PaymentStatus.PENDING)
+                .netAmountCents(9000)
+                .build();
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+        when(paymentRepository.findByExternalReference("ext-123")).thenReturn(Optional.of(payment));
+        when(paymentRepository.findByIdWithLock(payment.getId())).thenReturn(Optional.of(payment));
+        when(walletRepository.findByTutorIdWithLock(tutor.getId())).thenReturn(Optional.of(wallet));
+        when(paymentServiceProvider.getObject()).thenReturn(paymentService);
+
+        paymentService.processWebhook(event, "asaas-token-xyz", null, payload);
+
+        triggerAfterCommit();
+        assertEquals(PaymentStatus.APPROVED, payment.getStatus());
+    }
+
+    @Test
+    @DisplayName("Webhook com asaas-access-token incorreto deve retornar 401")
+    void shouldRejectWebhookWhenAccessTokenMismatch() {
+        when(paymentProperties.hasWebhookAccessToken()).thenReturn(true);
+        when(paymentProperties.getWebhookAccessToken()).thenReturn("expected");
+
+        WebhookEvent event = WebhookEvent.builder()
+                .id("evt-3")
+                .externalId("ext-123")
+                .eventType("PAYMENT_APPROVED")
+                .build();
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> paymentService.processWebhook(event, "wrong", null, "{}"));
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
     }
 
     private String generateHmacSha256(String data, String key) {

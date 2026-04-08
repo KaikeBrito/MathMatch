@@ -3,6 +3,7 @@ package com.example.mathmatch.modules.payment.service;
 import java.nio.charset.StandardCharsets;
 
 import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
@@ -70,7 +71,9 @@ public class PaymentService {
     
     @PostConstruct
     public void init() {
-        log.info("🔑 Webhook secret configurado: {}", paymentProperties.getWebhookSecret() != null && !paymentProperties.getWebhookSecret().isBlank());
+        log.info("Payment webhook: asaas-access-token={}, HMAC secret={}",
+                paymentProperties.hasWebhookAccessToken(),
+                paymentProperties.hasHmacSecret());
     }
     
     @Transactional
@@ -129,9 +132,9 @@ public class PaymentService {
     }
 
     @Transactional
-    public void processWebhook(WebhookEvent event, String signatureHeader, String rawPayload) {
-        
-        validateWebhookSignature(signatureHeader, rawPayload);
+    public void processWebhook(WebhookEvent event, String asaasAccessTokenHeader, String signatureHeader, String rawPayload) {
+
+        validateWebhookSecurity(asaasAccessTokenHeader, signatureHeader, rawPayload);
 
         String idempotencyKey = "webhook::" + event.id();
         Boolean isFirstProcessing = redisTemplate.opsForValue()
@@ -168,11 +171,36 @@ public class PaymentService {
         }
     }
 
-    private void validateWebhookSignature(String signatureHeader, String payload) {
-        String webhookSecret = paymentProperties.getWebhookSecret();
-        if (signatureHeader == null || webhookSecret == null) {
-            log.error("Configuração de segurança de webhook incompleta.");
+    private void validateWebhookSecurity(String asaasAccessTokenHeader, String signatureHeader, String payload) {
+        if (!paymentProperties.hasWebhookAccessToken() && !paymentProperties.hasHmacSecret()) {
+            log.error("Webhook: nenhum mecanismo de segurança configurado.");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Erro de configuração de segurança");
+        }
+
+        if (paymentProperties.hasWebhookAccessToken()) {
+            String expected = paymentProperties.getWebhookAccessToken();
+            if (!constantTimeEquals(expected, asaasAccessTokenHeader)) {
+                log.error("🚨 [SEGURANÇA] asaas-access-token inválido ou ausente.");
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token de webhook inválido");
+            }
+        }
+
+        if (paymentProperties.hasHmacSecret()) {
+            validateWebhookHmacSignature(signatureHeader, payload);
+        }
+    }
+
+    private static boolean constantTimeEquals(String expected, String actual) {
+        byte[] a = expected == null ? new byte[0] : expected.getBytes(StandardCharsets.UTF_8);
+        byte[] b = actual == null ? new byte[0] : actual.getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(a, b);
+    }
+
+    private void validateWebhookHmacSignature(String signatureHeader, String payload) {
+        String webhookSecret = paymentProperties.getWebhookSecret();
+        if (signatureHeader == null || signatureHeader.isBlank()) {
+            log.error("Header de assinatura HMAC ausente (asaas-request-signature).");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Assinatura obrigatória");
         }
         try {
             Mac sha256Hmac = Mac.getInstance("HmacSHA256");
@@ -182,8 +210,9 @@ public class PaymentService {
             byte[] hash = sha256Hmac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
             String expectedSignature = HexFormat.of().formatHex(hash);
 
-            if (!expectedSignature.equals(signatureHeader)) { 
-                log.error("🚨 [SEGURANÇA] Assinatura de Webhook Inválida! Verifique 'application.payment.webhook-secret'.");
+            String received = signatureHeader.trim();
+            if (!constantTimeEquals(expectedSignature.toLowerCase(), received.toLowerCase())) {
+                log.error("🚨 [SEGURANÇA] Assinatura HMAC de webhook inválida.");
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Assinatura inválida");
             }
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {

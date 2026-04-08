@@ -51,11 +51,11 @@ class WebhookControllerTest {
             """;
         String signature = "valid_signature";
 
-        ResponseEntity<Void> response = webhookController.handlePaymentWebhook(signature, payload);
+        ResponseEntity<Void> response = webhookController.handlePaymentWebhook(null, signature, payload);
 
         // Captura o evento montado pelo controller para verificarmos se os campos foram extraídos corretamente
         ArgumentCaptor<WebhookEvent> eventCaptor = ArgumentCaptor.forClass(WebhookEvent.class);
-        verify(paymentService, times(1)).processWebhook(eventCaptor.capture(), eq(signature), eq(payload));
+        verify(paymentService, times(1)).processWebhook(eventCaptor.capture(), isNull(), eq(signature), eq(payload));
 
         WebhookEvent event = eventCaptor.getValue();
         assertEquals("evt_123", event.id());
@@ -84,10 +84,10 @@ class WebhookControllerTest {
             }
             """;
 
-        ResponseEntity<Void> response = webhookController.handlePaymentWebhook(null, payload);
+        ResponseEntity<Void> response = webhookController.handlePaymentWebhook(null, null, payload);
 
         ArgumentCaptor<WebhookEvent> eventCaptor = ArgumentCaptor.forClass(WebhookEvent.class);
-        verify(paymentService, times(1)).processWebhook(eventCaptor.capture(), isNull(), eq(payload));
+        verify(paymentService, times(1)).processWebhook(eventCaptor.capture(), isNull(), isNull(), eq(payload));
 
         WebhookEvent event = eventCaptor.getValue();
         assertEquals("PAYMENT_UPDATED", event.eventType());
@@ -111,10 +111,10 @@ class WebhookControllerTest {
             }
             """;
 
-        ResponseEntity<Void> response = webhookController.handlePaymentWebhook("sig", payload);
+        ResponseEntity<Void> response = webhookController.handlePaymentWebhook(null, "sig", payload);
 
         // Verifica se ignorou e NÃO chamou o serviço
-        verify(paymentService, never()).processWebhook(any(), any(), any());
+        verify(paymentService, never()).processWebhook(any(), any(), any(), any());
         assertEquals(HttpStatus.OK, response.getStatusCode());
     }
 
@@ -131,10 +131,29 @@ class WebhookControllerTest {
             }
             """;
 
-        ResponseEntity<Void> response = webhookController.handlePaymentWebhook("sig", payload);
+        ResponseEntity<Void> response = webhookController.handlePaymentWebhook(null, "sig", payload);
 
-        verify(paymentService, never()).processWebhook(any(), any(), any());
+        verify(paymentService, never()).processWebhook(any(), any(), any(), any());
         assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("Deve repassar asaas-access-token ao serviço")
+    void shouldForwardAccessTokenHeader() {
+        String payload = """
+            {
+                "id": "evt_tok",
+                "type": "PAYMENT_CREATED",
+                "data": { "id": "ext_x", "status": "PENDING" }
+            }
+            """;
+
+        webhookController.handlePaymentWebhook("my-access-token", null, payload);
+
+        ArgumentCaptor<WebhookEvent> eventCaptor = ArgumentCaptor.forClass(WebhookEvent.class);
+        verify(paymentService, times(1)).processWebhook(
+                eventCaptor.capture(), eq("my-access-token"), isNull(), eq(payload));
+        assertEquals("evt_tok", eventCaptor.getValue().id());
     }
 
     @Test
@@ -143,10 +162,10 @@ class WebhookControllerTest {
         // Envia um JSON quebrado para forçar a exceção no objectMapper.readTree
         String badPayload = "isso_nao_e_json";
 
-        ResponseEntity<Void> response = webhookController.handlePaymentWebhook("sig", badPayload);
+        ResponseEntity<Void> response = webhookController.handlePaymentWebhook(null, "sig", badPayload);
 
         // O erro é pego pelo catch e retorna 400 Bad Request
-        verify(paymentService, never()).processWebhook(any(), any(), any());
+        verify(paymentService, never()).processWebhook(any(), any(), any(), any());
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
     }
 }
