@@ -34,6 +34,10 @@ public class FileStorageService {
     }
 
     public String storeFile(MultipartFile file) {
+        return storeFile(file, "avatar");
+    }
+
+    public String storeFile(MultipartFile file, String prefix) {
         String originalFileName = StringUtils.cleanPath(
             Objects.requireNonNull(file.getOriginalFilename(), "O nome do arquivo não pode ser nulo")
         );
@@ -45,7 +49,7 @@ public class FileStorageService {
                 throw new FileStorageException("Tipo de arquivo inválido ou não suportado. Use JPG, PNG ou PDF.");
             }
 
-            String fileName = "avatar-" + UUID.randomUUID() + "." + extension.toLowerCase();
+            String fileName = prefix + "-" + UUID.randomUUID() + "." + extension.toLowerCase();
 
             Path targetLocation = this.fileStorageLocation.resolve(fileName);
             Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);

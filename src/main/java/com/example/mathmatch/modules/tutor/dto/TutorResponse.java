@@ -17,9 +17,10 @@ public record TutorResponse(
     Long hourlyRateCents,
     List<String> subjects,
     boolean verified,
+    String verificationStatus,
     String photoUrl,
     Double rating,
     Integer reviews
 ) implements Serializable {
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 }

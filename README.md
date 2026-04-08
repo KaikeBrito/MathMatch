@@ -1,19 +1,19 @@
-<div align="center">
+
 
 # 🧮 MathMatch
 
 **Plataforma de Ensino Descentralizada | Match entre Alunos e Tutores**
 
-[![Quality Gate Status](https://img.shields.io/badge/SonarCloud-Passed-brightgreen?style=for-the-badge&logo=sonarqube&logoColor=white)](https://sonarcloud.io/)
-[![Coverage](https://img.shields.io/badge/Coverage-%3E80%25-brightgreen?style=for-the-badge&logo=jacoco&logoColor=white)](https://jacoco.org/)
-[![Java 17](https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://www.java.com/)
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.x-6DB33F?style=for-the-badge&logo=spring&logoColor=white)](https://spring.io/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-Streams_|_Cache-DC382D?style=for-the-badge&logo=redis&logoColor=white)](https://redis.io/)
-[![WebSockets](https://img.shields.io/badge/WebSockets-STOMP-010101?style=for-the-badge&logo=socketdotio&logoColor=white)]()
-[![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[Quality Gate Status](https://sonarcloud.io/)
+[Coverage](https://jacoco.org/)
+[Java 17](https://www.java.com/)
+[Spring Boot](https://spring.io/)
+[PostgreSQL](https://www.postgresql.org/)
+[Redis](https://redis.io/)
+[WebSockets]()
+[Docker](https://www.docker.com/)
 
-</div>
+
 
 ---
 
@@ -85,16 +85,18 @@ graph LR
     SERVICES -->|Generate Room| Video
 ```
 
-* **Clean Code & SOLID:** Responsabilidades segregadas rigorosamente. Serviços de domínio não conhecem detalhes da camada web.
-* **Injeção de Dependências:** Uso exclusivo de injeção via construtor (Lombok `@RequiredArgsConstructor`), proibindo *Field Injection*.
-* **Tratamento global de erros:** Exceções customizadas tratadas centralmente via `@RestControllerAdvice` (`GlobalExceptionHandler`), com payload padronizado (`ErrorResponse`).
-* **Resolução de Proxy (Spring AOP):** Utilização da interface `ObjectProvider` onde necessário para contornar *self-invocation* em proxies `@Transactional`.
+
+
+- **Clean Code & SOLID:** Responsabilidades segregadas rigorosamente. Serviços de domínio não conhecem detalhes da camada web.
+- **Injeção de Dependências:** Uso exclusivo de injeção via construtor (Lombok `@RequiredArgsConstructor`), proibindo *Field Injection*.
+- **Tratamento global de erros:** Exceções customizadas tratadas centralmente via `@RestControllerAdvice` (`GlobalExceptionHandler`), com payload padronizado (`ErrorResponse`).
+- **Resolução de Proxy (Spring AOP):** Utilização da interface `ObjectProvider` onde necessário para contornar *self-invocation* em proxies `@Transactional`.
 
 ---
 
 ## 🗄️ Modelagem de Dados
 
-A base relacional (PostgreSQL) evolui via **Flyway** (`src/main/resources/db/migration`). O modelo abaixo reflete o **domínio completo atual**: tabelas criadas ou alteradas até **V13**, alinhado às entidades JPA (incluindo campos usados em `ddl-auto: validate` em homologação/produção).
+A base relacional (PostgreSQL) evolui via **Flyway** (`src/main/resources/db/migration`). O modelo abaixo reflete o **domínio completo atual**: tabelas criadas ou alteradas até **V15**, alinhado às entidades JPA (incluindo campos usados em `ddl-auto: validate` em homologação/produção).
 
 **Fora do DER (mas parte do sistema):** tokens de confirmação de e-mail e fluxos auxiliares podem usar **Redis**; fila de notificações assíncronas usa **Redis Streams** (não são tabelas PostgreSQL).
 
@@ -254,8 +256,16 @@ erDiagram
         int platform_fee_cents
         int net_amount_cents
         string status
+        bigint version
         datetime created_at
         datetime updated_at
+    }
+
+    shedlock {
+        string name PK
+        datetime lock_until
+        datetime locked_at
+        string locked_by
     }
 
     invoices {
@@ -310,22 +320,24 @@ erDiagram
     }
 ```
 
+
+
 ### Legado e normalização de matérias
 
-* **V1** criou `tutor_subjects` (lista simples `user_id` + `subject` texto). **V11** introduz o catálogo **`subjects`** e a associação **`tutors_subjects_association`**, migrando dados quando `tutor_subjects` existe. O código atual (`TutorProfile.subjects`) usa apenas o modelo normalizado; a tabela antiga pode ainda existir em bases legadas até remoção manual.
+- **V1** criou `tutor_subjects` (lista simples `user_id` + `subject` texto). **V11** introduz o catálogo `**subjects`** e a associação `**tutors_subjects_association**`, migrando dados quando `tutor_subjects` existe. O código atual (`TutorProfile.subjects`) usa apenas o modelo normalizado; a tabela antiga pode ainda existir em bases legadas até remoção manual.
 
 ### Domínios estratégicos
 
 1. **Identidade e conformidade (`users`, `confirmation_tokens`):** Autenticação (JWT / Spring Security), papéis (`STUDENT`, `TUTOR`, `ADMIN`), dados para KYC (CPF, nascimento, endereço) e verificação de e-mail.
 2. **Catálogo acadêmico (`subjects`, `tutors_subjects_association`, `student_subjects_interest`):** Matérias únicas no catálogo; tutores e alunos referenciam o mesmo vocabulário via associações N:N.
-3. **Perfil de tutor (`tutor_profiles`, `availability_slots`):** Bio, preço, mídia, reputação agregada (`average_rating`, `review_count`); slots com **`version`** para concorrência otimista contra *double booking*.
+3. **Perfil de tutor (`tutor_profiles`, `availability_slots`):** Bio, preço, mídia, reputação agregada (`average_rating`, `review_count`); slots com `**version`** para concorrência otimista contra *double booking*.
 4. **Perfil de aluno (`student_profiles`):** Dados pedagógicos (série), preferência de método de pagamento e interesses em matérias.
 5. **Agendamento (`bookings`, `reviews`):** Uma reserva por slot (`slot_id` único); status de ciclo de vida; `reminder_sent` para lembretes; reviews 1:1 com booking (índice único).
 6. **Gamificação (`achievement_definitions`, `student_achievements`, `booking_completion_events`):** Catálogo de metas (aulas/horas); concessão idempotente após processar aulas concluídas (checkpoint por `booking_id`).
 7. **Financeiro (`payments`, `invoices`, `wallets`, `wallet_transactions`, `bank_accounts`):** Valores em centavos; split plataforma/tutor; carteira do tutor com versionamento; NF vinculada ao pagamento.
 8. **Comunicação (`chat_messages`):** Mensagens entre usuários; `booking_id` opcional para contexto; regra de negócio de “interação ativa” implementada no serviço (ver `docs/chat-flow.md`).
 
-Documentação detalhada por fluxo: pasta [`docs/`](docs/) (`auth-flow.md`, `booking-flow.md`, `student-flow.md`, `gamification-flow.md`, etc.).
+Documentação detalhada por fluxo: pasta `[docs/](docs/)` (`auth-flow.md`, `booking-flow.md`, `student-flow.md`, `gamification-flow.md`, etc.).
 
 ---
 
@@ -333,29 +345,72 @@ Documentação detalhada por fluxo: pasta [`docs/`](docs/) (`auth-flow.md`, `boo
 
 ### 💸 Gateway de Pagamento (Asaas)
 
-* **Transações PIX & Split Nativo:** Orquestração de chamadas REST (`RestTemplate` com tipagem genérica via `ParameterizedTypeReference`) para gerar cobranças separando a *Platform Fee* do valor líquido do tutor.
-* **Onboarding & KYC:** Arquitetura *Fail-Fast*. Cadastros sem dados de compliance mínimos (CPF, CEP, nascimento, etc.) são rejeitados antes de onerar a rede.
-* **Webhooks Protegidos:** `WebhookController` valida notificações do gateway (incluindo verificação criptográfica **HMAC SHA256** onde configurado).
+- **Transações PIX & Split Nativo:** Orquestração de chamadas REST (`RestTemplate` com tipagem genérica via `ParameterizedTypeReference`) para gerar cobranças separando a *Platform Fee* do valor líquido do tutor.
+- **RestTemplate com Timeouts:** Bean dedicado (`asaasRestTemplate`) com connect timeout de 5s e read timeout de 15s, impedindo que lentidão do gateway externo bloqueie threads do Tomcat indefinidamente.
+- **Onboarding & KYC:** Arquitetura *Fail-Fast*. Cadastros sem dados de compliance mínimos (CPF, CEP, nascimento, etc.) são rejeitados antes de onerar a rede.
+- **Webhooks Protegidos:** Verificação criptográfica **HMAC SHA256**, idempotência via Redis (chave por `eventId` com TTL de 24h), lock pessimista (`SELECT FOR UPDATE`) e optimistic lock (`@Version`) na entidade `Payment`. Partial unique index no banco garante no máximo um pagamento ativo por booking.
+- **Segurança de Logs:** Webhook secret e hashes HMAC não são mais logados em nível INFO.
 
 ### ⚡ Comunicação Real-Time (WebSockets & STOMP)
 
 Transformamos o projeto em uma plataforma reativa utilizando `spring-websocket` e mensageria STOMP para comunicação bidirecional de baixa latência.
 
-* **Segurança JWT no Handshake (Interceptor):** Como navegadores não suportam o header *Authorization* na abertura do WebSocket, implementamos um `JwtChannelInterceptor`. Ele intercepta o frame `CONNECT` do STOMP, valida o JWT e registra a sessão do usuário internamente no Spring Security, bloqueando acessos anônimos na camada de rede.
-* **Roteamento privado e Push Notifications:** Integração multicanal onde os *Workers* do Redis chamam o `SimpMessagingTemplate` para enviar notificações em tempo real (ex.: roteamento `/user/{uuid}/queue/notifications`).
+- **Segurança JWT no Handshake (Interceptor):** Como navegadores não suportam o header *Authorization* na abertura do WebSocket, implementamos um `JwtChannelInterceptor`. Ele intercepta o frame `CONNECT` do STOMP, valida o JWT e registra a sessão do usuário internamente no Spring Security, bloqueando acessos anônimos na camada de rede.
+- **CORS restrito:** `allowedOriginPatterns` do endpoint `/ws` aceita apenas `http://localhost:`* e `https://*.mathmatch.com`, mitigando Cross-Site WebSocket Hijacking (CSWSH).
+- **Roteamento privado e Push Notifications:** Integração multicanal onde os *Workers* do Redis chamam o `SimpMessagingTemplate` para enviar notificações em tempo real (ex.: roteamento `/user/{uuid}/queue/notifications`).
 
 ### 🛡️ File Storage (CWE-22 Mitigado)
 
 O módulo de upload foi submetido a um endurecimento (*Hardening*) de segurança:
 
-* Neutralização de ataques de **Path Traversal / Salto de Diretório (CWE-22)** utilizando validação estrita e bloqueio de caracteres de navegação (`../`).
-* *Whitelisting* de extensões aceitas (ex.: JPG, PNG, PDF conforme regra do serviço).
-* O servidor controla o nome do arquivo persistido (ex.: **UUID**), evitando nomes arbitrários perigosos do cliente.
+- Neutralização de ataques de **Path Traversal / Salto de Diretório (CWE-22)** utilizando validação estrita e bloqueio de caracteres de navegação (`../`).
+- *Whitelisting* de extensões aceitas (ex.: JPG, PNG, PDF conforme regra do serviço).
+- O servidor controla o nome do arquivo persistido (ex.: **UUID**), evitando nomes arbitrários perigosos do cliente.
 
 ### 🚀 Mensageria e Caching (Redis)
 
-* **Redis Streams:** Desacoplamento de tarefas lentas. O envio de e-mails (confirmação, lembretes) não onera a requisição síncrona do usuário.
-* **Spring Cache (`@Cacheable`):** Catálogo de tutores e listagens de reviews com cache de leitura e invalidação via `@CacheEvict` quando aplicável.
+- **Redis Streams:** Desacoplamento de tarefas lentas. O envio de e-mails (confirmação, lembretes) não onera a requisição síncrona do usuário. Cada instância JVM registra um consumer com nome único (`consumer-{uuid}`), evitando conflitos no PEL (Pending Entries List) em deploys multi-instância.
+- **Idempotência de Webhooks:** Chave Redis por `eventId` com ciclo PROCESSING → COMPLETED (TTL 24h) impede reprocessamento de eventos duplicados do gateway.
+- **Spring Cache (`@Cacheable`):** Catálogo de tutores e listagens de reviews com cache de leitura e invalidação via `@CacheEvict` quando aplicável.
+
+---
+
+## 🛡️ Robustez Operacional
+
+A aplicação passou por uma **auditoria de robustez** que adicionou camadas de proteção para ambientes de produção multi-instância:
+
+### Observabilidade e resiliência
+
+
+| Recurso                 | Implementação                             | Detalhes                                                                                                                                 |
+| ----------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Health checks**       | Spring Boot Actuator                      | `/actuator/health` e `/actuator/info` públicos; detalhes restritos a autenticados                                                        |
+| **Graceful shutdown**   | `server.shutdown: graceful`               | Tomcat aguarda até 30s para concluir requests em andamento antes de encerrar                                                             |
+| **Validação de config** | `@ConfigurationProperties` + `@Validated` | 4 beans (`JwtProperties`, `PaymentProperties`, `AsaasProperties`, `MeetingProperties`) falham no startup se configuração estiver ausente |
+
+
+### Proteção contra concorrência e duplicação
+
+
+| Camada               | Mecanismo                                    | Escopo                                                              |
+| -------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
+| Redis idempotência   | Chave `webhook::{eventId}` com TTL 24h       | Webhooks de pagamento                                               |
+| Lock pessimista      | `SELECT FOR UPDATE` no `Payment`             | Aprovação de pagamento                                              |
+| Lock otimista        | `@Version` no `Payment` e `AvailabilitySlot` | Atualizações concorrentes                                           |
+| Unique index parcial | `idx_one_active_payment_per_booking`         | 1 pagamento ativo/booking no banco                                  |
+| ShedLock             | Tabela `shedlock` + `@SchedulerLock`         | 3 jobs (`booking_cleanup`, `booking_reminder`, `gamification_tick`) |
+| Transação isolada    | `@Transactional(REQUIRES_NEW)`               | Gamificação: cada booking em TX própria                             |
+
+
+### Segurança e privacidade
+
+- **Rate limiting seguro:** `getClientIP()` usa `request.getRemoteAddr()` (não confia em `X-Forwarded-For`).
+- **WebSocket CORS restrito:** Somente origens `localhost` e `*.mathmatch.com`.
+- **Respostas de erro unificadas:** `ErrorResponse` JSON padronizado em todas as camadas (filter, interceptor, controller).
+- **Redução de PII:** E-mails de destinatários logados apenas em nível DEBUG; webhook secrets e hashes HMAC não aparecem em logs INFO.
+- **Credenciais externalizadas:** `application-hom.yml` usa variáveis de ambiente (`${DB_URL}`, `${DB_USER}`, `${DB_PASSWORD}`).
+
+Documentação técnica detalhada em `[docs/config-infra.md](docs/config-infra.md)`, `[docs/shared-flow.md](docs/shared-flow.md)` e `[docs/wallet-flow.md](docs/wallet-flow.md)`.
 
 ---
 
@@ -363,11 +418,13 @@ O módulo de upload foi submetido a um endurecimento (*Hardening*) de segurança
 
 Desenvolvido sob rigorosos critérios de *Continuous Security* e testes automatizados.
 
-* **Testes unitários:** JUnit 5 e Mockito; uso de `ArgumentCaptor`, `@TempDir` e mocks de STOMP/JWT onde necessário.
-* **Testes de integração:** Testcontainers com **PostgreSQL** e **Redis** quando o contexto exige, aproximando o comportamento de produção.
-* **Conformidade SonarCloud (Quality Gate Passed):**
-* **0 Vulnerabilidades** e **0 Code Smells** (metas de pipeline).
-* Código novo com cobertura monitorada via **JaCoCo** e integração com Sonar.
+- **Testes unitários:** JUnit 5 e Mockito; uso de `ArgumentCaptor`, `@TempDir` e mocks de STOMP/JWT onde necessário.
+- **Testes de integração:** Testcontainers com **PostgreSQL** e **Redis** quando o contexto exige, aproximando o comportamento de produção.
+- **Conformidade SonarCloud (Quality Gate Passed):**
+  - **0 Vulnerabilidades** e **0 Code Smells** (metas de pipeline).
+  - Código novo com cobertura monitorada via **JaCoCo** e integração com Sonar.
+- **Tratamento global de exceções:** 14 handlers no `GlobalExceptionHandler` + respostas padronizadas em `JwtAuthenticationFilter` e `RateLimitInterceptor` (ver `[docs/shared-flow.md](docs/shared-flow.md)`).
+- **Dependências de teste isoladas:** `spring-boot-starter-test` e `spring-security-test` com `<scope>test</scope>`, não incluídas no JAR de produção.
 
 ---
 

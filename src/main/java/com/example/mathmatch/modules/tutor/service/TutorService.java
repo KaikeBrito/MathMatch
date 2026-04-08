@@ -26,6 +26,7 @@ import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.model.Subject;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
+import com.example.mathmatch.modules.tutor.model.VerificationStatus;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import com.example.mathmatch.modules.tutor.repository.SubjectRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
@@ -80,10 +81,16 @@ public class TutorService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Apenas arquivos de imagem são permitidos.");
         }
 
+        String oldPhotoUrl = profile.getPhotoUrl();
+
         String photoUrl = fileStorageService.storeFile(file);
 
         profile.setPhotoUrl(photoUrl);
         tutorProfileRepository.save(profile);
+
+        if (oldPhotoUrl != null && oldPhotoUrl.contains("/files/")) {
+            fileStorageService.deleteFile(oldPhotoUrl);
+        }
 
         return mapToResponse(profile);
     }
@@ -198,10 +205,11 @@ public class TutorService {
                 .hourlyRateCents(profile.getHourlyRateCents() != null ? profile.getHourlyRateCents().longValue() : null)
                 .subjects(profile.getSubjects() != null ? 
                     profile.getSubjects().stream()
-                           .map(subject -> subject.getName())
+                           .map(Subject::getName)
                            .collect(Collectors.toList()) 
                     : null)                
-                .verified(profile.isVerified())
+                .verified(profile.getVerificationStatus() == VerificationStatus.APPROVED)
+                .verificationStatus(profile.getVerificationStatus().name())
                 .photoUrl(profile.getPhotoUrl()) 
                 .rating(profile.getAverageRating()) 
                 .reviews(profile.getReviewCount())

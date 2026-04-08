@@ -11,6 +11,7 @@ import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
 import com.example.mathmatch.shared.exception.InvalidTokenException;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
+import com.example.mathmatch.modules.tutor.model.VerificationStatus;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -64,6 +65,10 @@ public class AuthService {
     @Transactional
     public AuthResponse signup(SignupRequest request) {
 
+        if (request.role() == Role.ADMIN) {
+            throw new IllegalArgumentException("Cadastro como administrador não é permitido via signup.");
+        }
+
         if (userRepository.existsByEmail(request.email())) {
             throw new IllegalArgumentException("Email já cadastrado na plataforma."); 
         }
@@ -91,7 +96,7 @@ public class AuthService {
         if (request.role() == Role.TUTOR) {
             TutorProfile profile = TutorProfile.builder()
                     .user(savedUser)
-                    .verified(false)
+                    .verificationStatus(VerificationStatus.PENDING_DOCUMENTS)
                     .build();
             tutorProfileRepository.save(profile);
         }
@@ -104,7 +109,7 @@ public class AuthService {
         String link = apiBaseUrl + "/api/v1/auth/confirm?token=" + tokenUuid;
         notificationService.sendAccountVerification(savedUser.getEmail(), savedUser.getName(), link);
         
-        log.info("📧 [AUTH] Signup realizado. Token Redis: {}. Email: {}", redisKey, savedUser.getEmail());
+        log.info("📧 [AUTH] Signup realizado. Usuário ID: {}", savedUser.getId());
         
         var accessToken = jwtService.generateToken(savedUser);
         var refreshToken = jwtService.generateRefreshToken(savedUser);
@@ -210,7 +215,7 @@ public class AuthService {
         var userOptional = userRepository.findByEmail(email);
         
         if (userOptional.isEmpty()) {
-            log.warn("Tentativa de reset de senha para email inexistente: {}", email);
+            log.warn("Tentativa de reset de senha para email inexistente.");
             return; 
         }
         
@@ -224,7 +229,7 @@ public class AuthService {
         
         notificationService.sendPasswordReset(user.getEmail(), user.getName(), link);
         
-        log.info("🔑 [RECUPERAÇÃO] Token enviado para: {}", user.getEmail());
+        log.info("🔑 [RECUPERAÇÃO] Token de reset enviado para usuário ID: {}", user.getId());
     }
 
     /**

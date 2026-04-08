@@ -6,6 +6,7 @@ import com.example.mathmatch.modules.booking.repository.BookingRepository;
 import com.example.mathmatch.modules.notifications.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,7 @@ public class BookingReminderService {
      * que AINDA NÃO tiveram lembrete enviado.
      */
     @Scheduled(fixedRate = 60000)
+    @SchedulerLock(name = "booking_reminder", lockAtMostFor = "1m", lockAtLeastFor = "30s")
     @Transactional
     public void sendReminders() {
         LocalDateTime now = LocalDateTime.now();

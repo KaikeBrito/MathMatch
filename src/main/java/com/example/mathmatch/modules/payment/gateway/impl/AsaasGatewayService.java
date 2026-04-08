@@ -18,6 +18,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.core.ParameterizedTypeReference;
 
+import com.example.mathmatch.config.properties.AsaasProperties;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.payment.dto.BankAccountDTO;
 import com.example.mathmatch.modules.payment.dto.GatewayResponse;
@@ -36,13 +37,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class AsaasGatewayService implements PaymentGateway {
 
-    @Value("${asaas.api.url}")
-    private String asaasUrl;
-
-    @Value("${asaas.api.key}")
-    private String apiKey;
-
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final AsaasProperties asaasProperties;
+    private final RestTemplate asaasRestTemplate;
 
     private static final String FIELD_CPF_CNPJ = "cpfCnpj";
     private static final String FIELD_ID = "id";
@@ -81,8 +77,8 @@ public class AsaasGatewayService implements PaymentGateway {
                 body.put("split", splits);
             }
 
-            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                    asaasUrl + "/payments",
+            ResponseEntity<Map<String, Object>> response = asaasRestTemplate.exchange(
+                    asaasProperties.getUrl() + "/payments",
                     HttpMethod.POST,
                     new HttpEntity<>(body, getHeaders()),
                     mapTypeReference
@@ -146,8 +142,8 @@ public class AsaasGatewayService implements PaymentGateway {
             
             accountBody.put("incomeValue", incomeEstimation);
 
-            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                    asaasUrl + "/accounts",
+            ResponseEntity<Map<String, Object>> response = asaasRestTemplate.exchange(
+                    asaasProperties.getUrl() + "/accounts",
                     HttpMethod.POST,
                     new HttpEntity<>(accountBody, getHeaders()),
                     mapTypeReference
@@ -209,8 +205,8 @@ public class AsaasGatewayService implements PaymentGateway {
             bankBody.put("accountDigit", bankData.accountDigit());
             bankBody.put("bankAccountType", "CONTA_CORRENTE");
             
-            restTemplate.exchange(
-                asaasUrl + "/accounts/" + accountId + "/bankAccountInfo",
+            asaasRestTemplate.exchange(
+                asaasProperties.getUrl() + "/accounts/" + accountId + "/bankAccountInfo",
                 HttpMethod.POST,
                 new HttpEntity<>(bankBody, getHeaders()),
                 mapTypeReference
@@ -262,8 +258,8 @@ public class AsaasGatewayService implements PaymentGateway {
         try {
             String cpfLimpio = clean(student.getCpf());
             
-            ResponseEntity<Map<String, Object>> searchResponse = restTemplate.exchange(
-                asaasUrl + "/customers?" + FIELD_CPF_CNPJ + "=" + cpfLimpio,
+            ResponseEntity<Map<String, Object>> searchResponse = asaasRestTemplate.exchange(
+                asaasProperties.getUrl() + "/customers?" + FIELD_CPF_CNPJ + "=" + cpfLimpio,
                 HttpMethod.GET,
                 new HttpEntity<>(getHeaders()),
                 mapTypeReference
@@ -297,8 +293,8 @@ public class AsaasGatewayService implements PaymentGateway {
         }
 
         try {
-             ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                    asaasUrl + "/customers", 
+             ResponseEntity<Map<String, Object>> response = asaasRestTemplate.exchange(
+                    asaasProperties.getUrl() + "/customers", 
                     HttpMethod.POST,
                     new HttpEntity<>(customerMap, getHeaders()), 
                     mapTypeReference
@@ -312,8 +308,8 @@ public class AsaasGatewayService implements PaymentGateway {
 
     private String getPixQrCode(String paymentId) {
         try {
-            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                    asaasUrl + "/payments/" + paymentId + "/pixQrCode",
+            ResponseEntity<Map<String, Object>> response = asaasRestTemplate.exchange(
+                    asaasProperties.getUrl() + "/payments/" + paymentId + "/pixQrCode",
                     HttpMethod.GET,
                     new HttpEntity<>(getHeaders()),
                     mapTypeReference
@@ -330,7 +326,7 @@ public class AsaasGatewayService implements PaymentGateway {
     private HttpHeaders getHeaders() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.add("access_token", apiKey);
+        headers.add("access_token", asaasProperties.getKey());
         headers.add("User-Agent", "MathMatch-App");
         return headers;
     }

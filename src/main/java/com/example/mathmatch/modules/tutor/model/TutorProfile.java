@@ -12,6 +12,8 @@ import com.example.mathmatch.modules.payment.model.Wallet;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -50,8 +52,10 @@ public class TutorProfile {
     @Column(name = "hourly_rate_cents")
     private Integer hourlyRateCents;
 
-    @Column(name = "certification_url")
-    private String certificationUrl;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "verification_status", nullable = false)
+    @Builder.Default
+    private VerificationStatus verificationStatus = VerificationStatus.PENDING_DOCUMENTS;
 
     @Column(name = "average_rating")
     @Builder.Default
@@ -66,9 +70,6 @@ public class TutorProfile {
     
     @OneToOne(mappedBy = "tutor", fetch = FetchType.LAZY)
     private Wallet wallet;
-    
-    @Builder.Default
-    private boolean verified = false;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
@@ -82,4 +83,8 @@ public class TutorProfile {
     @OneToMany(mappedBy = "tutor", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<AvailabilitySlot> availabilitySlots = new ArrayList<>();
+
+    @OneToMany(mappedBy = "tutor", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<TutorCertificate> certificates = new ArrayList<>();
 }

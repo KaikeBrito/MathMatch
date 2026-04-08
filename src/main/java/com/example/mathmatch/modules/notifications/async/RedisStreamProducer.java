@@ -22,6 +22,6 @@ public class RedisStreamProducer {
                 .withStreamKey(RedisStreamConfig.STREAM_KEY);
 
         redisTemplate.opsForStream().add(record);
-        log.info("🚀 [REDIS] Evento publicado: {} -> {}", request.type(), request.to());
+        log.info("🚀 [REDIS] Evento publicado: {}", request.type());
     }
 }

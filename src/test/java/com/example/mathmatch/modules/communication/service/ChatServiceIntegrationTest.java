@@ -163,7 +163,7 @@ class ChatServiceIntegrationTest {
         TutorProfile tutorProfile = TutorProfile.builder()
                 .user(tutorUser)
                 .hourlyRateCents(1000)
-                .verified(true)
+                .verificationStatus(com.example.mathmatch.modules.tutor.model.VerificationStatus.APPROVED)
                 .build();
         tutorProfile = tutorProfileRepository.save(tutorProfile);
 

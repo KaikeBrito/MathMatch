@@ -10,4 +10,10 @@ public interface NotificationService {
     void sendAccountVerification(String toEmail, String userName, String verificationLink);
     
     void sendBookingCancellation(String toEmail, String studentName);
+
+    void sendVerificationApproved(String toEmail, String tutorName);
+
+    void sendVerificationRejected(String toEmail, String tutorName, String reason);
+
+    void sendVerificationResubmission(String toEmail, String tutorName, String notes);
 }

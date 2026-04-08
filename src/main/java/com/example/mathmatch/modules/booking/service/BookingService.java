@@ -20,6 +20,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -123,18 +126,14 @@ public class BookingService {
      * Retorna o histórico do ALUNO separado em Futuras e Passadas.
      */
     @Transactional(readOnly = true)
-    public BookingHistoryDTO getStudentBookingHistory(UUID studentId) {
+    public BookingHistoryDTO getStudentBookingHistory(UUID studentId, Pageable pageable) {
         LocalDateTime now = LocalDateTime.now();
 
-        List<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByStudentId(studentId, now)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        Page<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByStudentId(studentId, now, pageable)
+                .map(this::mapToResponse);
 
-        List<BookingResponseDTO> history = bookingRepository.findPastByStudentId(studentId, now)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        Page<BookingResponseDTO> history = bookingRepository.findPastByStudentId(studentId, now, pageable)
+                .map(this::mapToResponse);
 
         return BookingHistoryDTO.builder()
                 .upcoming(upcoming)
@@ -146,18 +145,14 @@ public class BookingService {
      * Retorna o histórico do TUTOR separado em Futuras e Passadas.
      */
     @Transactional(readOnly = true)
-    public BookingHistoryDTO getTutorBookingHistory(UUID tutorUserId) {
+    public BookingHistoryDTO getTutorBookingHistory(UUID tutorUserId, Pageable pageable) {
         LocalDateTime now = LocalDateTime.now();
 
-        List<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByTutorUserId(tutorUserId, now)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        Page<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByTutorUserId(tutorUserId, now, pageable)
+                .map(this::mapToResponse);
 
-        List<BookingResponseDTO> history = bookingRepository.findPastByTutorUserId(tutorUserId, now)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        Page<BookingResponseDTO> history = bookingRepository.findPastByTutorUserId(tutorUserId, now, pageable)
+                .map(this::mapToResponse);
 
         return BookingHistoryDTO.builder()
                 .upcoming(upcoming)

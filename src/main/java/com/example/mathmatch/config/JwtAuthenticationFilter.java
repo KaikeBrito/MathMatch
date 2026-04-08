@@ -2,6 +2,9 @@ package com.example.mathmatch.config;
 
 import com.example.mathmatch.modules.auth.service.JwtService;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.example.mathmatch.shared.exception.ErrorResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.servlet.FilterChain;
@@ -9,6 +12,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.annotation.Nonnull;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -20,6 +24,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 
 @Component
 @RequiredArgsConstructor
@@ -28,6 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new JavaTimeModule());
 
     @Override
     protected void doFilterInternal(
@@ -66,17 +72,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                     
-                    log.info("✅ [Security] Usuário autenticado via JWT: {} | authorities={}",
+                    log.debug("✅ [Security] Usuário autenticado via JWT: {} | authorities={}",
                             userEmailOrId, userDetails.getAuthorities());
                 }
             }
         } catch (Exception e) {
-            // Se o cliente mandou Bearer e ele é inválido/expirado, responda 401 (evita 403 “fantasma” no @PreAuthorize)
             log.warn("❌ [Security] Token JWT inválido/expirado: {}", e.getMessage());
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            writeErrorResponse(response, request, HttpStatus.UNAUTHORIZED, "Token inválido ou expirado.");
             return;
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void writeErrorResponse(HttpServletResponse response, HttpServletRequest request,
+                                     HttpStatus status, String message) throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+
+        ErrorResponse error = new ErrorResponse(
+                LocalDateTime.now(), status.value(), status.getReasonPhrase(), message, request.getRequestURI());
+
+        response.getWriter().write(MAPPER.writeValueAsString(error));
     }
 }

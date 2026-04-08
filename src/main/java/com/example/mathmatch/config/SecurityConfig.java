@@ -40,14 +40,17 @@ public class SecurityConfig {
                     .accessDeniedHandler(accessDeniedHandler)
             )
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .requestMatchers(
-                        // Inclui signup, login, refresh, confirm, forgot-password, reset-password (sem Bearer)
                         "/api/v1/auth/**",
                         "/v3/api-docs/**",
                         "/api/v1/subjects",
                         "/api/v1/subjects/**",
                         "/api/v1/tutors/**",
                         "/api/v1/webhooks/**",
+                        "/api/v1/files/**",
+                        "/actuator/health",
+                        "/actuator/info",
                         "/swagger-ui/**",
                         "/swagger-ui.html"
                 ).permitAll()

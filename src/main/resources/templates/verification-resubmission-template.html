@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Correção Necessária</title>
+</head>
+<body style="font-family: sans-serif;">
+    <div style="padding: 20px; border: 1px solid #ccc;">
+        <h2 style="color: #f39c12;">Olá, <span th:text="${tutorName}">Tutor</span></h2>
+        <p>Revisamos seus documentos e identificamos que é necessário realizar algumas correções antes de aprovarmos seu perfil.</p>
+        <div style="background-color: #fef9e7; padding: 10px; border-radius: 5px; margin: 10px 0;">
+            <strong>Observações do revisor:</strong>
+            <p th:text="${notes}">Observações</p>
+        </div>
+        <p>Por favor, acesse seu painel de tutor, corrija os documentos e submeta novamente para revisão.</p>
+        <p style="font-size: 12px; color: #777;">Equipe MathMatch</p>
+    </div>
+</body>
+</html>

@@ -2,6 +2,8 @@ package com.example.mathmatch.modules.booking.repository;
 
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -77,15 +79,16 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     /**
      * Busca aulas FUTURAS do aluno (Ordenadas da mais próxima para a mais distante).
      */
-    @Query("SELECT b FROM Booking b " +
+    @Query(value = "SELECT b FROM Booking b " +
            "JOIN FETCH b.tutor t " +
            "JOIN FETCH t.user " +
            "JOIN FETCH b.slot s " +
            "WHERE b.student.id = :studentId " +
-           "AND s.startTime >= :now " +
-           "ORDER BY s.startTime ASC")  
-    List<Booking> findUpcomingByStudentId(@Param("studentId") UUID studentId, 
-                                          @Param("now") LocalDateTime now);
+           "AND s.startTime >= :now",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime >= :now")
+    Page<Booking> findUpcomingByStudentId(@Param("studentId") UUID studentId,
+                                          @Param("now") LocalDateTime now,
+                                          Pageable pageable);
     
     /**
      * Próxima aula do aluno (apenas confirmadas/pagas).
@@ -105,15 +108,16 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     /**
      * Busca aulas PASSADAS do aluno (Ordenadas da mais recente para a mais antiga).
      */
-    @Query("SELECT b FROM Booking b " +
+    @Query(value = "SELECT b FROM Booking b " +
            "JOIN FETCH b.tutor t " +
            "JOIN FETCH t.user " +
            "JOIN FETCH b.slot s " +
            "WHERE b.student.id = :studentId " +
-           "AND s.startTime < :now " + 
-           "ORDER BY s.startTime DESC") 
-    List<Booking> findPastByStudentId(@Param("studentId") UUID studentId, 
-                                      @Param("now") LocalDateTime now);
+           "AND s.startTime < :now",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime < :now")
+    Page<Booking> findPastByStudentId(@Param("studentId") UUID studentId,
+                                      @Param("now") LocalDateTime now,
+                                      Pageable pageable);
 
     /**
      * Contagem de aulas concluídas por tempo (CONFIRMED + slot.endTime < now).
@@ -157,30 +161,32 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     /**
      * Busca aulas FUTURAS do tutor.
      */
-    @Query("SELECT b FROM Booking b " +
+    @Query(value = "SELECT b FROM Booking b " +
            "JOIN FETCH b.student st " +
            "JOIN FETCH b.slot s " +
            "JOIN FETCH b.tutor t " +
            "JOIN FETCH t.user tu " +
            "WHERE tu.id = :tutorUserId " +
-           "AND s.startTime >= :now " +
-           "ORDER BY s.startTime ASC")
-    List<Booking> findUpcomingByTutorUserId(@Param("tutorUserId") UUID tutorUserId, 
-                                            @Param("now") LocalDateTime now);
+           "AND s.startTime >= :now",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu WHERE tu.id = :tutorUserId AND s.startTime >= :now")
+    Page<Booking> findUpcomingByTutorUserId(@Param("tutorUserId") UUID tutorUserId,
+                                            @Param("now") LocalDateTime now,
+                                            Pageable pageable);
 
     /**
      * Busca aulas PASSADAS do tutor.
      */
-    @Query("SELECT b FROM Booking b " +
+    @Query(value = "SELECT b FROM Booking b " +
            "JOIN FETCH b.student st " +
            "JOIN FETCH b.slot s " +
            "JOIN FETCH b.tutor t " +
            "JOIN FETCH t.user tu " +
            "WHERE tu.id = :tutorUserId " +
-           "AND s.startTime < :now " +
-           "ORDER BY s.startTime DESC")
-    List<Booking> findPastByTutorUserId(@Param("tutorUserId") UUID tutorUserId, 
-                                        @Param("now") LocalDateTime now); 
+           "AND s.startTime < :now",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu WHERE tu.id = :tutorUserId AND s.startTime < :now")
+    Page<Booking> findPastByTutorUserId(@Param("tutorUserId") UUID tutorUserId,
+                                        @Param("now") LocalDateTime now,
+                                        Pageable pageable);
    
     /**
      * Verifica se já houve interação anterior entre aluno e tutor.

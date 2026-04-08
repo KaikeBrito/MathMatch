@@ -3,6 +3,9 @@ package com.example.mathmatch.modules.booking.controller;
 import java.util.List;
 import java.util.UUID;
 
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -73,9 +76,10 @@ public class BookingController {
     @GetMapping("/student/history")
     @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<BookingHistoryDTO> getMyStudentHistory(
-            @AuthenticationPrincipal User user
+            @AuthenticationPrincipal User user,
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(service.getStudentBookingHistory(user.getId()));
+        return ResponseEntity.ok(service.getStudentBookingHistory(user.getId(), pageable));
     }
 
     @GetMapping("/tutor")
@@ -93,9 +97,10 @@ public class BookingController {
     @GetMapping("/tutor/history")
     @PreAuthorize("hasRole('TUTOR')")
     public ResponseEntity<BookingHistoryDTO> getMyTutorHistory(
-            @AuthenticationPrincipal User user
+            @AuthenticationPrincipal User user,
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable
     ) {
-        return ResponseEntity.ok(service.getTutorBookingHistory(user.getId()));
+        return ResponseEntity.ok(service.getTutorBookingHistory(user.getId(), pageable));
     }
     
     @GetMapping("/{id}/join")

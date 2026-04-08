@@ -16,6 +16,7 @@ import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.stream.StreamMessageListenerContainer;
 
 import java.time.Duration;
+import java.util.UUID;
 
 @Configuration
 @Profile("!test")
@@ -41,8 +42,11 @@ public class RedisStreamConfig {
 
         initStreamGroup(factory);
 
+        String consumerName = "consumer-" + UUID.randomUUID().toString().substring(0, 8);
+        log.info("📡 [REDIS] Consumer registrado: {}", consumerName);
+
         container.receive(
-                Consumer.from(CONSUMER_GROUP, "instance-1"),
+                Consumer.from(CONSUMER_GROUP, consumerName),
                 StreamOffset.create(STREAM_KEY, ReadOffset.lastConsumed()),
                 streamListener
         );

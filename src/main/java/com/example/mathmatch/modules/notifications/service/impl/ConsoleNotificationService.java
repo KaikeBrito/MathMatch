@@ -69,4 +69,33 @@ public class ConsoleNotificationService implements NotificationService {
                 Se ainda quiser a aula, por favor faça um novo agendamento.
                 """, toEmail, studentName);
     }
+
+    @Override
+    public void sendVerificationApproved(String toEmail, String tutorName) {
+        log.info("""
+                ✅ [EMAIL SIMULADO] Perfil Verificado!
+                Para: {}
+                Parabéns {}, seu perfil foi verificado. Agora você aparece nas buscas!
+                """, toEmail, tutorName);
+    }
+
+    @Override
+    public void sendVerificationRejected(String toEmail, String tutorName, String reason) {
+        log.info("""
+                ❌ [EMAIL SIMULADO] Documentação Não Aprovada
+                Para: {}
+                Olá {}, seus documentos não foram aprovados.
+                Motivo: {}
+                """, toEmail, tutorName, reason);
+    }
+
+    @Override
+    public void sendVerificationResubmission(String toEmail, String tutorName, String notes) {
+        log.info("""
+                🔄 [EMAIL SIMULADO] Correção Necessária
+                Para: {}
+                Olá {}, solicitamos que corrija seus documentos.
+                Observações: {}
+                """, toEmail, tutorName, notes);
+    }
 }
