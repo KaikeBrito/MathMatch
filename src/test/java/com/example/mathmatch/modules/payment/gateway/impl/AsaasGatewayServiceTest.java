@@ -21,10 +21,10 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import com.example.mathmatch.config.properties.AsaasProperties;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.payment.dto.BankAccountDTO;
@@ -41,7 +41,10 @@ class AsaasGatewayServiceTest {
     private AsaasGatewayService asaasGatewayService;
 
     @Mock
-    private RestTemplate restTemplate;
+    private RestTemplate asaasRestTemplate;
+
+    @Mock
+    private AsaasProperties asaasProperties;
 
     private User student;
     private TutorProfile tutor;
@@ -50,12 +53,8 @@ class AsaasGatewayServiceTest {
 
     @BeforeEach
     void setup() {
-        // Injetamos as propriedades do application.yml
-        ReflectionTestUtils.setField(asaasGatewayService, "asaasUrl", "http://mock-asaas.com");
-        ReflectionTestUtils.setField(asaasGatewayService, "apiKey", "mock-api-key");
-        
-        // Injetamos o mock do RestTemplate por cima da instância real criada com "new"
-        ReflectionTestUtils.setField(asaasGatewayService, "restTemplate", restTemplate);
+        when(asaasProperties.getUrl()).thenReturn("http://mock-asaas.com");
+        when(asaasProperties.getKey()).thenReturn("mock-api-key");
 
         // Preparamos os objetos simulados comuns a todos os testes
         student = new User();
