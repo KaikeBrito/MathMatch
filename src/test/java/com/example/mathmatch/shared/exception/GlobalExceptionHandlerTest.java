@@ -1,13 +1,25 @@
 package com.example.mathmatch.shared.exception;
 
+import java.util.Set;
+
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.example.mathmatch.modules.payment.exceptions.PaymentGatewayException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -82,5 +94,82 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().status()).isEqualTo(500);
         assertThat(response.getBody().error()).isEqualTo("Erro interno do servidor");
+    }
+
+    @Test
+    void handleBadCredentials_shouldReturn401WithErrorResponseBody() {
+        var response = handler.handleBadCredentials(new BadCredentialsException("bad"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getBody().message()).isEqualTo("E-mail ou senha incorretos.");
+    }
+
+    @Test
+    void handleUnreadable_shouldReturn400() {
+        var ex = mock(HttpMessageNotReadableException.class);
+        when(ex.getMessage()).thenReturn("Unexpected char");
+
+        var response = handler.handleUnreadable(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().error()).isEqualTo("Requisição malformada");
+    }
+
+    @Test
+    void handleTypeMismatch_shouldReturn400() {
+        var ex = mock(MethodArgumentTypeMismatchException.class);
+        when(ex.getName()).thenReturn("bookingId");
+        when(ex.getValue()).thenReturn("not-uuid");
+
+        var response = handler.handleTypeMismatch(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().message()).contains("bookingId");
+        assertThat(response.getBody().message()).contains("not-uuid");
+    }
+
+    @Test
+    void handleConstraintViolation_shouldJoinViolations() {
+        @SuppressWarnings("unchecked")
+        ConstraintViolation<Object> v1 = mock(ConstraintViolation.class);
+        Path p1 = mock(Path.class);
+        when(p1.toString()).thenReturn("email");
+        when(v1.getPropertyPath()).thenReturn(p1);
+        when(v1.getMessage()).thenReturn("inválido");
+
+        var ex = new ConstraintViolationException(Set.of(v1));
+
+        var response = handler.handleConstraintViolation(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().message()).contains("email: inválido");
+    }
+
+    @Test
+    void handleDataIntegrity_shouldReturn409() {
+        var ex = new DataIntegrityViolationException("dup", new RuntimeException("uk_booking"));
+
+        var response = handler.handleDataIntegrity(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().error()).isEqualTo("Conflito de dados");
+    }
+
+    @Test
+    void handlePaymentGateway_shouldReturn502() {
+        var response = handler.handlePaymentGateway(new PaymentGatewayException("timeout"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(response.getBody().message()).isEqualTo("timeout");
+    }
+
+    @Test
+    void handleResponseStatus_shouldMirrorStatusAndReason() {
+        var ex = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "custom");
+
+        var response = handler.handleResponseStatus(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(response.getBody().message()).isEqualTo("custom");
     }
 }
