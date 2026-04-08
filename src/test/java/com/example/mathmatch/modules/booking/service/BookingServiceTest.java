@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,10 +21,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
+import com.example.mathmatch.modules.booking.dto.BookingHistoryDTO;
 import com.example.mathmatch.modules.booking.dto.BookingResponseDTO;
 import com.example.mathmatch.modules.booking.dto.CreateBookingDTO;
 import com.example.mathmatch.modules.booking.model.Booking;
@@ -179,5 +185,74 @@ class BookingServiceTest {
         assertThrows(ResponseStatusException.class, () -> {
             bookingService.createBooking(userId, request);
         });
+    }
+
+    @Test
+    @DisplayName("Histórico do aluno: upcoming e passadas paginados")
+    void shouldReturnStudentBookingHistoryWithPages() {
+        UUID studentId = UUID.randomUUID();
+        Pageable pageable = PageRequest.of(0, 20);
+        User tutorUser = User.builder().name("Prof").build();
+        TutorProfile tutor = TutorProfile.builder().user(tutorUser).build();
+        AvailabilitySlot slot = AvailabilitySlot.builder()
+                .startTime(LocalDateTime.now().plusDays(1))
+                .endTime(LocalDateTime.now().plusDays(1).plusHours(1))
+                .tutor(tutor)
+                .build();
+        Booking upcoming = Booking.builder()
+                .id(UUID.randomUUID())
+                .student(User.builder().name("Aluno").build())
+                .tutor(tutor)
+                .slot(slot)
+                .priceAtBookingCents(5000)
+                .status(BookingStatus.PENDING_PAYMENT)
+                .build();
+
+        Page<Booking> upcomingPage = new PageImpl<>(List.of(upcoming));
+        Page<Booking> pastPage = new PageImpl<>(List.of());
+        when(bookingRepository.findUpcomingByStudentId(eq(studentId), any(LocalDateTime.class), eq(pageable)))
+                .thenReturn(upcomingPage);
+        when(bookingRepository.findPastByStudentId(eq(studentId), any(LocalDateTime.class), eq(pageable)))
+                .thenReturn(pastPage);
+
+        BookingHistoryDTO dto = bookingService.getStudentBookingHistory(studentId, pageable);
+
+        assertEquals(1, dto.upcoming().getTotalElements());
+        assertEquals(0, dto.history().getTotalElements());
+    }
+
+    @Test
+    @DisplayName("Histórico do tutor: upcoming e passadas paginados")
+    void shouldReturnTutorBookingHistoryWithPages() {
+        UUID tutorUserId = UUID.randomUUID();
+        Pageable pageable = PageRequest.of(1, 10);
+        User tutorUser = User.builder().id(tutorUserId).name("Prof").build();
+        TutorProfile tutor = TutorProfile.builder().id(tutorUserId).user(tutorUser).build();
+        AvailabilitySlot slot = AvailabilitySlot.builder()
+                .startTime(LocalDateTime.now().minusDays(1))
+                .endTime(LocalDateTime.now().minusDays(1).plusHours(1))
+                .tutor(tutor)
+                .build();
+        Booking past = Booking.builder()
+                .id(UUID.randomUUID())
+                .student(User.builder().name("Aluno").build())
+                .tutor(tutor)
+                .slot(slot)
+                .priceAtBookingCents(3000)
+                .status(BookingStatus.CONFIRMED)
+                .meetingUrl("https://meet")
+                .build();
+
+        Page<Booking> upcomingPage = new PageImpl<>(List.of());
+        Page<Booking> pastPage = new PageImpl<>(List.of(past));
+        when(bookingRepository.findUpcomingByTutorUserId(eq(tutorUserId), any(LocalDateTime.class), eq(pageable)))
+                .thenReturn(upcomingPage);
+        when(bookingRepository.findPastByTutorUserId(eq(tutorUserId), any(LocalDateTime.class), eq(pageable)))
+                .thenReturn(pastPage);
+
+        BookingHistoryDTO dto = bookingService.getTutorBookingHistory(tutorUserId, pageable);
+
+        assertEquals(0, dto.upcoming().getTotalElements());
+        assertEquals(1, dto.history().getTotalElements());
     }
 }
