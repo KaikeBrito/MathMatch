@@ -53,8 +53,8 @@ class AsaasGatewayServiceTest {
 
     @BeforeEach
     void setup() {
-        when(asaasProperties.getUrl()).thenReturn("http://mock-asaas.com");
-        when(asaasProperties.getKey()).thenReturn("mock-api-key");
+        lenient().when(asaasProperties.getUrl()).thenReturn("http://mock-asaas.com");
+        lenient().when(asaasProperties.getKey()).thenReturn("mock-api-key");
 
         // Preparamos os objetos simulados comuns a todos os testes
         student = new User();
