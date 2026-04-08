@@ -7,7 +7,12 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +41,7 @@ import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
+import com.example.mathmatch.modules.payment.dto.WebhookEvent;
 import com.example.mathmatch.modules.payment.enums.PaymentMethod;
 import com.example.mathmatch.modules.payment.enums.PaymentStatus;
 import com.example.mathmatch.modules.payment.enums.WalletGatewayStatus;
@@ -214,5 +220,40 @@ class PaymentServiceIntegrationTest {
         Wallet updatedWallet = walletRepository.findByTutorId(savedTutor.getId()).orElseThrow();
         assertEquals(4500, updatedWallet.getBalanceCents());
         
+    }
+
+    @Test
+    @DisplayName("Integração: webhook HMAC PAYMENT_APPROVED completa reserva e saldo (jornada pagamento)")
+    void shouldApprovePaymentViaWebhookEndToEnd() throws Exception {
+        when(invoiceGateway.issueInvoice(any(), any())).thenReturn("NF-WH-1");
+
+        String payload = """
+                {"id":"wh-int-1","type":"PAYMENT_APPROVED","data":{"id":"EXT_REF_123","status":"RECEIVED"}}
+                """.trim();
+
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("test-secret-key-123".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String signature = HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+
+        WebhookEvent event = WebhookEvent.builder()
+                .id("wh-int-1")
+                .eventType("PAYMENT_APPROVED")
+                .externalId("EXT_REF_123")
+                .payloadStatus("RECEIVED")
+                .build();
+
+        paymentService.processWebhook(event, null, signature, payload);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Payment updatedPayment = paymentRepository.findById(savedPayment.getId()).orElseThrow();
+        assertEquals(PaymentStatus.APPROVED, updatedPayment.getStatus());
+
+        Booking updatedBooking = bookingRepository.findById(savedPayment.getBooking().getId()).orElseThrow();
+        assertEquals(BookingStatus.CONFIRMED, updatedBooking.getStatus());
+
+        Wallet updatedWallet = walletRepository.findByTutorId(savedTutor.getId()).orElseThrow();
+        assertEquals(4500, updatedWallet.getBalanceCents());
     }
 }

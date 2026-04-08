@@ -76,7 +76,9 @@ application:
           
   payment:
     platform-fee-percentage: 0.20
-    webhook-secret: ${PAYMENT_WEBHOOK_SECRET}
+    # Asaas (oficial): token em asaas-access-token. HMAC (asaas-request-signature) opcional se webhook-secret estiver definido.
+    webhook-access-token: ${PAYMENT_WEBHOOK_ACCESS_TOKEN:}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
 
 asaas:
   api:

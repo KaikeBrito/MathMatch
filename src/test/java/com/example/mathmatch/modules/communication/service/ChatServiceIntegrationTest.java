@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 
 import java.time.LocalDateTime;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -228,6 +229,32 @@ class ChatServiceIntegrationTest {
         assertEquals(savedMsg.getId(), history.getContent().get(0).getId());
 
         chatService.markMessagesAsRead(tutorUser.getId(), studentUser.getId());
+    }
+
+    @Test
+    @DisplayName("Integração: Histórico estável em leituras repetidas (simula reconexão do cliente)")
+    void shouldReturnConsistentHistoryAcrossReloads() {
+        chatService.saveMessage(studentUser.getId(),
+                new ChatMessageDTO(studentUser.getId(), tutorUser.getId(), "primeira"));
+        chatService.saveMessage(studentUser.getId(),
+                new ChatMessageDTO(studentUser.getId(), tutorUser.getId(), "segunda"));
+
+        Page<ChatMessage> firstLoad = chatService.getChatHistory(
+                tutorUser.getId(), studentUser.getId(), PageRequest.of(0, 10));
+        Page<ChatMessage> secondLoad = chatService.getChatHistory(
+                tutorUser.getId(), studentUser.getId(), PageRequest.of(0, 10));
+
+        assertEquals(2, firstLoad.getTotalElements());
+        assertEquals(firstLoad.getTotalElements(), secondLoad.getTotalElements());
+        var idsFirst = firstLoad.getContent().stream()
+                .map(ChatMessage::getId)
+                .sorted()
+                .collect(Collectors.toList());
+        var idsSecond = secondLoad.getContent().stream()
+                .map(ChatMessage::getId)
+                .sorted()
+                .collect(Collectors.toList());
+        assertEquals(idsFirst, idsSecond);
     }
 
     @Test

@@ -25,7 +25,11 @@ import java.util.UUID;
 public class RedisStreamConfig {
 
     public static final String STREAM_KEY = "mathmatch:emails";
+    public static final String DLQ_STREAM_KEY = "mathmatch:emails:dlq";
     public static final String CONSUMER_GROUP = "email-group";
+
+    /** Prefixo Redis para contagem de tentativas antes de enviar ao DLQ. */
+    public static final String EMAIL_RETRY_KEY_PREFIX = "mathmatch:email:retry:";
 
     @Bean
     public StreamMessageListenerContainer<String, ObjectRecord<String, EmailRequest>> streamMessageListenerContainer(

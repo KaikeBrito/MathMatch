@@ -41,6 +41,7 @@ public class WebhookController {
     @PostMapping("/payment")
     @RateLimit(requests = 500, windowInSeconds = 60)
     public ResponseEntity<Void> handlePaymentWebhook(
+            @RequestHeader(value = "asaas-access-token", required = false) String accessToken,
             @RequestHeader(value = "asaas-request-signature", required = false) String signature,
             @RequestBody String rawPayload
     ) {
@@ -82,7 +83,7 @@ public class WebhookController {
                 .payloadStatus(payloadStatus)
                 .build(); 
             
-            paymentService.processWebhook(event, signature, rawPayload);
+            paymentService.processWebhook(event, accessToken, signature, rawPayload);
 
             return ResponseEntity.ok().build();
 
