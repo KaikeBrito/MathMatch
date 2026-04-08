@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.mathmatch.config.properties.PaymentProperties;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.repository.BookingRepository;
@@ -64,17 +65,12 @@ public class PaymentService {
     private final StringRedisTemplate redisTemplate; 
 
     private final ObjectProvider<PaymentService> paymentServiceProvider;
-
-    @Value("${application.payment.platform-fee-percentage}")
-    private double platformFeePercentage;
-
-    @Value("${application.payment.webhook-secret}")
-    private String webhookSecret;
+    private final PaymentProperties paymentProperties;
 
     
     @PostConstruct
     public void init() {
-        log.info("🔑 [DEBUG] Webhook Secret carregado: '{}'", webhookSecret);
+        log.info("🔑 Webhook secret configurado: {}", paymentProperties.getWebhookSecret() != null && !paymentProperties.getWebhookSecret().isBlank());
     }
     
     @Transactional
@@ -105,7 +101,7 @@ public class PaymentService {
         }
 
         int grossAmount = booking.getPriceAtBookingCents();
-        int platformFee = (int) Math.round(grossAmount * platformFeePercentage);
+        int platformFee = (int) Math.round(grossAmount * paymentProperties.getPlatformFeePercentage());
         int netAmount = grossAmount - platformFee;
 
         Payment payment = Payment.builder()
@@ -163,13 +159,17 @@ public class PaymentService {
                 paymentServiceProvider.getObject().executePaymentApproval(payment);
             } else if (isFailedEvent(event.eventType())) {
                 handlePaymentFailure(payment);
-            } 
-        } finally {
-            redisTemplate.delete(idempotencyKey); 
+            }
+
+            redisTemplate.opsForValue().set(idempotencyKey, "COMPLETED", Duration.ofHours(24));
+        } catch (Exception e) {
+            redisTemplate.delete(idempotencyKey);
+            throw e;
         }
     }
 
     private void validateWebhookSignature(String signatureHeader, String payload) {
+        String webhookSecret = paymentProperties.getWebhookSecret();
         if (signatureHeader == null || webhookSecret == null) {
             log.error("Configuração de segurança de webhook incompleta.");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Erro de configuração de segurança");
@@ -183,11 +183,7 @@ public class PaymentService {
             String expectedSignature = HexFormat.of().formatHex(hash);
 
             if (!expectedSignature.equals(signatureHeader)) { 
-                log.error("🚨 [SEGURANÇA] Assinatura de Webhook Inválida!");
-                log.error("   ➡️ Recebido (Header): {}", signatureHeader);
-                log.error("   ➡️ Calculado (Local): {}", expectedSignature);
-                log.error("   💡 Dica: Verifique se 'application.payment.webhook-secret' no YML é igual ao Token de Webhook no Painel do Asaas.");
-                
+                log.error("🚨 [SEGURANÇA] Assinatura de Webhook Inválida! Verifique 'application.payment.webhook-secret'.");
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Assinatura inválida");
             }
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
@@ -227,36 +223,40 @@ public class PaymentService {
 
     @Transactional
     public void executePaymentApproval(Payment payment) {
-        if (payment.getStatus() == PaymentStatus.APPROVED) return;
+        Payment lockedPayment = paymentRepository.findByIdWithLock(payment.getId())
+                .orElseThrow(() -> new IllegalStateException("Pagamento não encontrado: " + payment.getId()));
 
-        Booking booking = payment.getBooking();
+        if (lockedPayment.getStatus() == PaymentStatus.APPROVED) return;
 
-        payment.setStatus(PaymentStatus.APPROVED);
+        Booking booking = lockedPayment.getBooking();
+
+        lockedPayment.setStatus(PaymentStatus.APPROVED);
         booking.setStatus(BookingStatus.CONFIRMED);
 
-        paymentRepository.save(payment);
+        paymentRepository.save(lockedPayment);
         bookingRepository.save(booking);
 
         Wallet wallet = walletRepository.findByTutorIdWithLock(booking.getTutor().getId())
                 .orElseThrow(() -> new IllegalStateException("Carteira não encontrada."));
-        wallet.deposit(payment.getNetAmountCents());
+        wallet.deposit(lockedPayment.getNetAmountCents());
         walletRepository.save(wallet);
         
         walletTransactionRepository.save(WalletTransaction.builder()
                 .tutor(wallet.getTutor())
                 .type(TransactionType.CREDIT)
                 .status(TransactionStatus.COMPLETED)
-                .amountCents(payment.getNetAmountCents())
+                .amountCents(lockedPayment.getNetAmountCents())
                 .balanceAfterCents(wallet.getBalanceCents())
                 .description("Aula confirmada: " + booking.getStudent().getName())
                 .build());
 
+        final UUID paymentId = lockedPayment.getId();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                invoiceService.generatePlatformInvoice(payment.getId());
+                invoiceService.generatePlatformInvoice(paymentId);
                 
-                log.info("📄 Solicitação de NF enviada (Async) para Pagamento {}", payment.getId());
+                log.info("📄 Solicitação de NF enviada (Async) para Pagamento {}", paymentId);
             }
         });
         
@@ -276,7 +276,7 @@ public class PaymentService {
             log.error("🔥 Erro não bloqueante ao enviar email: {}", e.getMessage());
         }
         
-        log.info("💰 Pagamento Aprovado. Tutor: {}, Valor Líquido: {}", booking.getTutor().getId(), payment.getNetAmountCents());
+        log.info("💰 Pagamento Aprovado. Tutor: {}, Valor Líquido: {}", booking.getTutor().getId(), lockedPayment.getNetAmountCents());
     }
 
     @Transactional

@@ -200,4 +200,13 @@ class AuthServiceTest {
         assertThrows(InvalidTokenException.class, () -> authService.resetPassword(request));
         verify(userRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("Signup: Deve rejeitar cadastro com Role.ADMIN")
+    void shouldRejectAdminSignup() {
+        SignupRequest request = new SignupRequest("Admin", "admin@mail.com", "Calado123!", Role.ADMIN, "00011122233", "11999999999", LocalDate.of(1990, 1, 1));
+
+        assertThrows(IllegalArgumentException.class, () -> authService.signup(request));
+        verify(userRepository, never()).save(any());
+    }
 }

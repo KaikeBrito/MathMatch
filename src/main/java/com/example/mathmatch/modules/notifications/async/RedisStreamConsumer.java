@@ -30,7 +30,7 @@ public class RedisStreamConsumer implements StreamListener<String, ObjectRecord<
     public void onMessage(ObjectRecord<String, EmailRequest> message) {
         EmailRequest request = message.getValue();
         
-        log.info("📥 [REDIS] Processando evento: {} | Para: {}", request.type(), request.to());
+        log.info("📥 [REDIS] Processando evento: {}", request.type());
 
         try {
             Map<String, Object> templateVariables = new HashMap<>(request.params());

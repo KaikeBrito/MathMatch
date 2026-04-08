@@ -1,11 +1,11 @@
 package com.example.mathmatch.modules.booking.dto;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
 
 import lombok.Builder;
 
 @Builder
 public record BookingHistoryDTO(
-    List<BookingResponseDTO> upcoming,
-    List<BookingResponseDTO> history   
+    Page<BookingResponseDTO> upcoming,
+    Page<BookingResponseDTO> history   
 ) {}

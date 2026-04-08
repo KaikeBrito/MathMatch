@@ -12,6 +12,7 @@ import com.example.mathmatch.modules.student.repository.StudentProfileRepository
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -40,24 +41,33 @@ public class GamificationService {
      *
      * A execução agendada fica em {@link GamificationScheduler} (desabilitada em testes).
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public void processCompletedLessonsBatch(int limit) {
         LocalDateTime now = LocalDateTime.now();
         List<com.example.mathmatch.modules.booking.model.Booking> candidates =
                 bookingRepository.findUnprocessedCompletedBookings(now, limit);
         if (candidates.isEmpty()) return;
 
+        int processed = 0;
         for (var booking : candidates) {
-            UUID bookingId = booking.getId();
-            if (bookingCompletionEventRepository.existsByBookingId(bookingId)) {
-                continue;
+            try {
+                processSingleBooking(booking.getId(), booking.getStudent().getId(), now);
+                processed++;
+            } catch (Exception e) {
+                log.warn("⚠️ [GAMIFICATION] Falha ao processar booking {}: {}", booking.getId(), e.getMessage());
             }
-            bookingCompletionEventRepository.save(BookingCompletionEvent.builder().bookingId(bookingId).build());
-            UUID studentId = booking.getStudent().getId();
-            evaluateAndGrantAchievements(studentId, now);
         }
 
-        log.info("🏁 [GAMIFICATION] Processadas {} aulas concluídas por tempo.", candidates.size());
+        log.info("🏁 [GAMIFICATION] Processadas {}/{} aulas concluídas por tempo.", processed, candidates.size());
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void processSingleBooking(UUID bookingId, UUID studentId, LocalDateTime now) {
+        if (bookingCompletionEventRepository.existsByBookingId(bookingId)) {
+            return;
+        }
+        bookingCompletionEventRepository.save(BookingCompletionEvent.builder().bookingId(bookingId).build());
+        evaluateAndGrantAchievements(studentId, now);
     }
 
     private void evaluateAndGrantAchievements(UUID studentId, LocalDateTime now) {

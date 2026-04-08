@@ -1,16 +1,21 @@
 package com.example.mathmatch.config.security;
 
+import com.example.mathmatch.shared.exception.ErrorResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 
 @Component
 @RequiredArgsConstructor
@@ -18,6 +23,7 @@ import java.time.Duration;
 public class RateLimitInterceptor implements HandlerInterceptor {
 
     private final StringRedisTemplate redisTemplate;
+    private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new JavaTimeModule());
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
@@ -45,8 +51,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                         clientIp, endpoint, rateLimit.requests(), rateLimit.windowInSeconds());
                 
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-                response.setContentType("application/json");
-                response.getWriter().write("{\"error\": \"Muitas requisições. Por favor, aguarde e tente novamente mais tarde.\"}");
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                ErrorResponse error = new ErrorResponse(
+                        LocalDateTime.now(), 429, "Too Many Requests",
+                        "Muitas requisições. Por favor, aguarde e tente novamente mais tarde.",
+                        request.getRequestURI());
+                response.getWriter().write(MAPPER.writeValueAsString(error));
                 return false;
             }
         }
@@ -54,10 +64,6 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     }
 
     private String getClientIP(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null || xfHeader.isEmpty() || !xfHeader.contains(request.getRemoteAddr())) {
-            return request.getRemoteAddr();
-        }
-        return xfHeader.split(",")[0];
+        return request.getRemoteAddr();
     }
 }

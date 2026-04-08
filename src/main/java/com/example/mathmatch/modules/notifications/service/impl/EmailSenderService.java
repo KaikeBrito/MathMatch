@@ -32,7 +32,8 @@ public class EmailSenderService {
      */
     public void sendEmail(NotificationType type, String to, String subject, Map<String, Object> variables) {
         try {
-            log.info("📧 [SMTP] Preparando email do tipo {} para: {}", type, to);
+            log.info("📧 [SMTP] Preparando email do tipo {}", type);
+            log.debug("📧 [SMTP] Destinatário: {}", to);
 
             Context context = new Context();
             context.setVariables(variables);

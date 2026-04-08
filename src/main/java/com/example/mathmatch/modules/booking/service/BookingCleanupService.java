@@ -8,6 +8,7 @@ import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ public class BookingCleanupService {
      * Cancela reservas que ficaram PENDING_PAYMENT por mais de 15 minutos.
      */
     @Scheduled(fixedRate = 300000) 
+    @SchedulerLock(name = "booking_cleanup", lockAtMostFor = "5m", lockAtLeastFor = "1m")
     @Transactional
     public void releaseExpiredBookings() {
         LocalDateTime expirationTime = LocalDateTime.now().minusMinutes(15);

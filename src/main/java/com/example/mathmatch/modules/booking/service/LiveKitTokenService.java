@@ -1,11 +1,12 @@
 package com.example.mathmatch.modules.booking.service;
 
+import com.example.mathmatch.config.properties.MeetingProperties;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -15,24 +16,18 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 @Slf4j
 public class LiveKitTokenService {
 
-    @Value("${application.meeting.livekit.url}")
-    private String liveKitWsUrl;
-
-    @Value("${application.meeting.livekit.api-key}")
-    private String apiKey;
-
-    @Value("${application.meeting.livekit.api-secret}")
-    private String apiSecret;
+    private final MeetingProperties meetingProperties;
 
     private Key signingKey;
 
     @PostConstruct
     public void init() {
-        this.signingKey = Keys.hmacShaKeyFor(apiSecret.getBytes(StandardCharsets.UTF_8));
-        log.info("🎥 LiveKit Engine Configurado. URL: {}", liveKitWsUrl);
+        this.signingKey = Keys.hmacShaKeyFor(meetingProperties.getLivekit().getApiSecret().getBytes(StandardCharsets.UTF_8));
+        log.info("🎥 LiveKit Engine Configurado. URL: {}", meetingProperties.getLivekit().getUrl());
     }
 
     /**
@@ -60,7 +55,7 @@ public class LiveKitTokenService {
 
         return Jwts.builder()
                 .setClaims(claims)
-                .setIssuer(apiKey) 
+                .setIssuer(meetingProperties.getLivekit().getApiKey()) 
                 .setSubject(participantIdentity) 
                 .setIssuedAt(now)
                 .setExpiration(exp)
@@ -69,6 +64,6 @@ public class LiveKitTokenService {
     }
 
     public String getLiveKitUrl() {
-        return liveKitWsUrl;
+        return meetingProperties.getLivekit().getUrl();
     }
 }

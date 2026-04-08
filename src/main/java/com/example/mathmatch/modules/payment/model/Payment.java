@@ -48,6 +48,9 @@ public class Payment {
     @Column(nullable = false)
     private PaymentStatus status;
 
+    @Version
+    private Long version;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 

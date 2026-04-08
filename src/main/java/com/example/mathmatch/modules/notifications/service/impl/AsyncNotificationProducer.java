@@ -66,4 +66,30 @@ public class AsyncNotificationProducer implements NotificationService {
 
         producer.publish(new EmailRequest(NotificationType.BOOKING_CANCELLATION, to, params));
     }
+
+    @Override
+    public void sendVerificationApproved(String to, String tutorName) {
+        Map<String, String> params = new HashMap<>();
+        params.put("tutorName", tutorName);
+
+        producer.publish(new EmailRequest(NotificationType.VERIFICATION_APPROVED, to, params));
+    }
+
+    @Override
+    public void sendVerificationRejected(String to, String tutorName, String reason) {
+        Map<String, String> params = new HashMap<>();
+        params.put("tutorName", tutorName);
+        params.put("reason", reason);
+
+        producer.publish(new EmailRequest(NotificationType.VERIFICATION_REJECTED, to, params));
+    }
+
+    @Override
+    public void sendVerificationResubmission(String to, String tutorName, String notes) {
+        Map<String, String> params = new HashMap<>();
+        params.put("tutorName", tutorName);
+        params.put("notes", notes);
+
+        producer.publish(new EmailRequest(NotificationType.VERIFICATION_RESUBMISSION, to, params));
+    }
 }

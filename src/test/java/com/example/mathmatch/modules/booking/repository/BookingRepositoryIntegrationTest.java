@@ -116,7 +116,7 @@ class BookingRepositoryIntegrationTest {
         TutorProfile tutor = tutorProfileRepository.save(TutorProfile.builder()
                 .user(tutorUser)
                 .hourlyRateCents(10000)
-                .verified(true)
+                .verificationStatus(com.example.mathmatch.modules.tutor.model.VerificationStatus.APPROVED)
                 .build());
 
         AvailabilitySlot slot = slotRepository.save(AvailabilitySlot.builder()
