@@ -32,11 +32,11 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.mathmatch.config.properties.PaymentProperties;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
@@ -78,6 +78,7 @@ class PaymentServiceTest {
     @Mock private ValueOperations<String, String> valueOperations;
 
     @Mock private ObjectProvider<PaymentService> paymentServiceProvider;
+    @Mock private PaymentProperties paymentProperties;
 
     private User student;
     private TutorProfile tutor;
@@ -88,8 +89,8 @@ class PaymentServiceTest {
     void setup() {
         TransactionSynchronizationManager.initSynchronization();
         
-        ReflectionTestUtils.setField(paymentService, "platformFeePercentage", 0.10);
-        ReflectionTestUtils.setField(paymentService, "webhookSecret", "secret");
+        when(paymentProperties.getPlatformFeePercentage()).thenReturn(0.10);
+        when(paymentProperties.getWebhookSecret()).thenReturn("secret");
         
         student = new User();
         student.setId(UUID.randomUUID());

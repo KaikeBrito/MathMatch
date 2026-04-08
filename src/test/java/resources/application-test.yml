@@ -44,7 +44,17 @@ application:
 
   payment:
     platform-fee-percentage: 0.20
+    webhook-secret: test-webhook-secret-key
 
   meeting:
     provider-url: http://mock-meeting-provider.com
     room-prefix: test-room-
+    livekit:
+      url: wss://mock-livekit.com
+      api-key: mock-livekit-api-key
+      api-secret: mock-livekit-secret-that-must-be-long-enough
+
+asaas:
+  api:
+    url: http://mock-asaas.com
+    key: mock-asaas-api-key
