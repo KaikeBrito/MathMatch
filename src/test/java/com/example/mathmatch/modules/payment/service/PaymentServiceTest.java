@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -89,8 +90,8 @@ class PaymentServiceTest {
     void setup() {
         TransactionSynchronizationManager.initSynchronization();
         
-        when(paymentProperties.getPlatformFeePercentage()).thenReturn(0.10);
-        when(paymentProperties.getWebhookSecret()).thenReturn("secret");
+        lenient().when(paymentProperties.getPlatformFeePercentage()).thenReturn(0.10);
+        lenient().when(paymentProperties.getWebhookSecret()).thenReturn("secret");
         
         student = new User();
         student.setId(UUID.randomUUID());
@@ -186,7 +187,8 @@ class PaymentServiceTest {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
         when(paymentRepository.findByExternalReference("ext-123")).thenReturn(Optional.of(payment));
-        
+        when(paymentRepository.findByIdWithLock(payment.getId())).thenReturn(Optional.of(payment));
+
         when(walletRepository.findByTutorIdWithLock(tutor.getId())).thenReturn(Optional.of(wallet));
 
         when(paymentServiceProvider.getObject()).thenReturn(paymentService);
@@ -263,6 +265,7 @@ class PaymentServiceTest {
                 .build();
 
         when(paymentRepository.findById(pendingPayment.getId())).thenReturn(Optional.of(pendingPayment));
+        when(paymentRepository.findByIdWithLock(pendingPayment.getId())).thenReturn(Optional.of(pendingPayment));
         when(paymentGateway.getPaymentStatus("ext-reconcile-123")).thenReturn(PaymentStatus.APPROVED);
         when(walletRepository.findByTutorIdWithLock(tutor.getId())).thenReturn(Optional.of(wallet));
         
