@@ -100,7 +100,7 @@ class AsaasGatewayServiceTest {
         ResponseEntity<Map<String, Object>> mockCustomerResponse = new ResponseEntity<>(
                 Map.of("data", List.of(Map.of("id", "cus_123"))), HttpStatus.OK);
         
-        when(restTemplate.exchange(
+        when(asaasRestTemplate.exchange(
                 contains("/customers"), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockCustomerResponse);
 
@@ -108,7 +108,7 @@ class AsaasGatewayServiceTest {
         ResponseEntity<Map<String, Object>> mockPaymentResponse = new ResponseEntity<>(
                 Map.of("id", "pay_123", "bankSlipUrl", "http://slip.com"), HttpStatus.OK);
         
-        when(restTemplate.exchange(
+        when(asaasRestTemplate.exchange(
                 contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockPaymentResponse);
 
@@ -116,7 +116,7 @@ class AsaasGatewayServiceTest {
         ResponseEntity<Map<String, Object>> mockPixResponse = new ResponseEntity<>(
                 Map.of("payload", "0002012636br.gov.bcb.pix"), HttpStatus.OK);
         
-        when(restTemplate.exchange(
+        when(asaasRestTemplate.exchange(
                 contains("/pixQrCode"), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockPixResponse);
 
@@ -130,7 +130,7 @@ class AsaasGatewayServiceTest {
         assertEquals("0002012636br.gov.bcb.pix", response.qrCodePayload());
         
         // Verifica se fez as 3 chamadas esperadas (Cliente, Pagamento, QR Code)
-        verify(restTemplate, times(3)).exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class), any(ParameterizedTypeReference.class));
+        verify(asaasRestTemplate, times(3)).exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class), any(ParameterizedTypeReference.class));
     }
 
     @Test
@@ -140,12 +140,12 @@ class AsaasGatewayServiceTest {
         ResponseEntity<Map<String, Object>> mockCustomerResponse = new ResponseEntity<>(
                 Map.of("data", List.of(Map.of("id", "cus_123"))), HttpStatus.OK);
         
-        when(restTemplate.exchange(
+        when(asaasRestTemplate.exchange(
                 contains("/customers"), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockCustomerResponse);
 
         // Mock 2: createPayment (POST) -> Lança HttpClientErrorException
-        when(restTemplate.exchange(
+        when(asaasRestTemplate.exchange(
                 contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST, "Invalid Split"));
 
@@ -165,14 +165,14 @@ class AsaasGatewayServiceTest {
         ResponseEntity<Map<String, Object>> mockAccountResponse = new ResponseEntity<>(
                 Map.of("id", "acct_123", "walletId", "wal_123"), HttpStatus.OK);
         
-        when(restTemplate.exchange(
+        when(asaasRestTemplate.exchange(
                 contains("/accounts"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockAccountResponse);
 
         // Mock 2: configureBankAccount (POST) -> Retorna sucesso
         ResponseEntity<Map<String, Object>> mockBankResponse = new ResponseEntity<>(Map.of(), HttpStatus.OK);
         
-        when(restTemplate.exchange(
+        when(asaasRestTemplate.exchange(
                 contains("/bankAccountInfo"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockBankResponse);
 
@@ -198,7 +198,7 @@ class AsaasGatewayServiceTest {
         assertTrue(exception.getMessage().contains("Endereço"));
         
         // Garante que não chamou a API externa se bloqueou no Fail-Fast
-        verify(restTemplate, never()).exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class), any(ParameterizedTypeReference.class));
+        verify(asaasRestTemplate, never()).exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class), any(ParameterizedTypeReference.class));
     }
 
     @Test
@@ -224,19 +224,19 @@ class AsaasGatewayServiceTest {
         // Mock 1: Cliente já existe
         ResponseEntity<Map<String, Object>> mockCustomerResponse = new ResponseEntity<>(
                 Map.of("data", List.of(Map.of("id", "cus_123"))), HttpStatus.OK);
-        when(restTemplate.exchange(contains("/customers"), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/customers"), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockCustomerResponse);
 
         // Mock 2: Pagamento
         ResponseEntity<Map<String, Object>> mockPaymentResponse = new ResponseEntity<>(
                 Map.of("id", "pay_123", "bankSlipUrl", "http://slip.com"), HttpStatus.OK);
-        when(restTemplate.exchange(contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockPaymentResponse);
 
         // Mock 3: QR Code
         ResponseEntity<Map<String, Object>> mockPixResponse = new ResponseEntity<>(
                 Map.of("payload", "qrcode_payload"), HttpStatus.OK);
-        when(restTemplate.exchange(contains("/pixQrCode"), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/pixQrCode"), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockPixResponse);
 
         // EXECUÇÃO com recipientWalletId nulo
@@ -244,7 +244,7 @@ class AsaasGatewayServiceTest {
 
         assertNotNull(response);
         // O verify confirma que a chamada POST pro /payments aconteceu
-        verify(restTemplate).exchange(contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class));
+        verify(asaasRestTemplate).exchange(contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class));
     }
 
     @Test
@@ -253,33 +253,33 @@ class AsaasGatewayServiceTest {
         // Mock 1: GET /customers retorna lista VAZIA (Força a chamada do createNewCustomer)
         ResponseEntity<Map<String, Object>> mockCustomerSearchEmpty = new ResponseEntity<>(
                 Map.of("data", List.of()), HttpStatus.OK);
-        when(restTemplate.exchange(contains("/customers?cpfCnpj="), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/customers?cpfCnpj="), eq(HttpMethod.GET), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockCustomerSearchEmpty);
 
         // Mock 2: POST /customers (Simula a criação do cliente)
         ResponseEntity<Map<String, Object>> mockCustomerCreate = new ResponseEntity<>(
                 Map.of("id", "cus_novo_999"), HttpStatus.OK);
-        when(restTemplate.exchange(endsWith("/customers"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(endsWith("/customers"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockCustomerCreate);
 
         // Mock 3: Pagamento (Retorno mínimo para não quebrar)
         ResponseEntity<Map<String, Object>> mockPaymentResponse = new ResponseEntity<>(
                 Map.of("id", "pay_123"), HttpStatus.OK);
-        when(restTemplate.exchange(contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/payments"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockPaymentResponse);
 
         // Execução
         asaasGatewayService.createTransaction(payment, "wal_123", 9000, 1000);
 
         // Verifica se o POST /customers realmente foi chamado
-        verify(restTemplate).exchange(endsWith("/customers"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class));
+        verify(asaasRestTemplate).exchange(endsWith("/customers"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class));
     }
 
     @Test
     @DisplayName("Deve lançar PaymentGatewayException se ocorrer erro HTTP no Onboarding")
     void shouldThrowExceptionWhenAsaasReturnsErrorOnOnboarding() {
         // Simula o Asaas rejeitando a criação da conta (ex: CPF inválido)
-        when(restTemplate.exchange(contains("/accounts"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/accounts"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST, "Invalid CPF"));
 
         PaymentGatewayException exception = assertThrows(
@@ -296,11 +296,11 @@ class AsaasGatewayServiceTest {
         // Mock 1: Cria a conta com sucesso
         ResponseEntity<Map<String, Object>> mockAccountResponse = new ResponseEntity<>(
                 Map.of("id", "acct_123", "walletId", "wal_123"), HttpStatus.OK);
-        when(restTemplate.exchange(contains("/accounts"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/accounts"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenReturn(mockAccountResponse);
 
         // Mock 2: Falha INESPERADA ao configurar os dados bancários
-        when(restTemplate.exchange(contains("/bankAccountInfo"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
+        when(asaasRestTemplate.exchange(contains("/bankAccountInfo"), eq(HttpMethod.POST), any(HttpEntity.class), any(ParameterizedTypeReference.class)))
                 .thenThrow(new RuntimeException("Falha de conexão genérica"));
 
         // O método não deve lançar a exceção para fora (Fail-Safe), deve apenas logar o warning e retornar o id
@@ -312,7 +312,7 @@ class AsaasGatewayServiceTest {
     @Test
     @DisplayName("Deve capturar erro genérico ao tentar fazer saque (TransferFunds)")
     void shouldThrowExceptionOnTransferFundsError() {
-        // Para simular isso, vamos forçar uma exceção na criação do Map (um pouco difícil sem injetar o restTemplate, 
+        // Para simular isso, vamos forçar uma exceção na criação do Map (um pouco difícil sem injetar o asaasRestTemplate, 
         // mas como o método só faz Map.put e Log no try/catch atual, o erro não estoura na lógica atual a menos que seja null pointer).
         // Vamos forçar um NullPointerException passando amountCents NULO.
         
