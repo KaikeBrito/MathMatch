@@ -23,8 +23,8 @@ Avaliações de aulas **após o término** da reserva, vinculadas ao **booking**
 
 ## Cache
 
-- `getReviewsByTutor` usa `@Cacheable("tutor-reviews", ...)`.
-- `createReview` usa `@CacheEvict` em `tutors` e `tutor-reviews` para o `tutorId` afetado.
+- Listagem paginada de reviews **não** é cacheada em Redis (`Page` + serialização Jackson do cache não é segura com Spring Data 4).
+- `createReview` mantém `@CacheEvict` apenas do cache `tutors` para o `tutorId` afetado (média/contagem mudam no perfil).
 
 ## Diagrama: criar avaliação
 

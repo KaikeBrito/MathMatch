@@ -13,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j; // Adicionado log
 
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -36,8 +35,7 @@ public class ReviewService {
 
     @Transactional
     @Caching(evict = {
-        @CacheEvict(value = "tutors", key = "#result.tutorId"), 
-        @CacheEvict(value = "tutor-reviews", key = "#result.tutorId") 
+            @CacheEvict(value = "tutors", key = "#result.tutorId")
     })
     public ReviewCreationResult createReview(UUID studentId, CreateReviewDTO request) {
         Booking booking = bookingRepository.findById(request.bookingId())
@@ -65,7 +63,6 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "tutor-reviews", key = "#tutorId + '-' + #pageable.pageNumber")
     public Page<ReviewResponseDTO> getReviewsByTutor(UUID tutorId, Pageable pageable) {
         log.info("🔎 Buscando reviews no banco para Tutor {}", tutorId);
         return reviewRepository.findAllByBooking_Tutor_UserId(tutorId, pageable)

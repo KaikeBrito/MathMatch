@@ -244,6 +244,14 @@
                 </execution>
             </executions>
         </plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<!-- Evita aviso/erro CI quando o fork demora a encerrar após testes pesados (Testcontainers). -->
+					<forkedProcessExitTimeoutInSeconds>90</forkedProcessExitTimeoutInSeconds>
+				</configuration>
+			</plugin>
 		</plugins>
 	</build>
 </project>

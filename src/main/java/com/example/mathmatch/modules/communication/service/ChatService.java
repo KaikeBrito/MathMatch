@@ -3,8 +3,6 @@ package com.example.mathmatch.modules.communication.service;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -30,16 +28,8 @@ public class ChatService {
     private final ChatRepository chatRepository;
     private final BookingRepository bookingRepository; 
     private final UserRepository userRepository;
-    /**
-     * Salva a mensagem e limpa o cache da conversa específica.
-     * A chave do cache é gerada combinando os HashCodes dos IDs, garantindo que
-     * a conversa "A -> B" e "B -> A" compartilhem o mesmo cache.
-     */
+    /** Salva a mensagem. */
     @Transactional
-    @CacheEvict(
-        value = "chat-history", 
-        key = "T(java.lang.Math).min(#currentUser.hashCode(), #dto.recipientId.hashCode()) + '-' + T(java.lang.Math).max(#currentUser.hashCode(), #dto.recipientId.hashCode())"
-    )
     public ChatMessage saveMessage(UUID currentUser, ChatMessageDTO dto) {
         
     	User senderRef = userRepository.getReferenceById(currentUser);
@@ -68,28 +58,13 @@ public class ChatService {
         return chatRepository.save(message);
     }
 
-    /**
-     * Recupera histórico com Cache.
-     * Cacheia apenas a primeira página (pageNumber == 0) para performance instantânea ao abrir o chat.
-     */
+    /** Histórico paginado entre dois usuários (não cacheado: {@code Page} e Redis/Jackson 2 não combinam com Spring Data 4). */
     @Transactional(readOnly = true)
-    @Cacheable(
-        value = "chat-history", 
-        key = "T(java.lang.Math).min(#requestingUser.hashCode(), #otherUserId.hashCode()) + '-' + T(java.lang.Math).max(#requestingUser.hashCode(), #otherUserId.hashCode())",
-        condition = "#pageable.pageNumber == 0" 
-    )
     public Page<ChatMessage> getChatHistory(UUID requestingUser, UUID otherUserId, Pageable pageable) {
         return chatRepository.findChatHistory(requestingUser, otherUserId, pageable);
     }
 
-    /**
-     * Marca mensagens como lidas e invalida o cache para refletir a mudança de status.
-     */
     @Transactional
-    @CacheEvict(
-        value = "chat-history", 
-        key = "T(java.lang.Math).min(#readerId.hashCode(), #senderId.hashCode()) + '-' + T(java.lang.Math).max(#readerId.hashCode(), #senderId.hashCode())"
-    ) 
     public void markMessagesAsRead(UUID readerId, UUID senderId) {
         chatRepository.markAsRead(readerId, senderId);
     }
