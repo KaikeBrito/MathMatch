@@ -10,6 +10,10 @@ import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.service.BookingService;
 import com.example.mathmatch.modules.booking.service.MeetingOrchestratorService;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
@@ -70,9 +74,12 @@ class BookingControllerTest {
         BookingController controller = new BookingController(service, meeting);
 
         User student = User.builder().id(UUID.randomUUID()).role(Role.STUDENT).email("s@test.com").password("x").name("S").active(true).build();
-        when(service.getStudentBookingHistory(eq(student.getId()))).thenReturn(BookingHistoryDTO.builder().upcoming(List.of()).history(List.of()).build());
+        Pageable pageable = PageRequest.of(0, 20);
+        Page<BookingResponseDTO> emptyPage = new PageImpl<>(List.of());
+        when(service.getStudentBookingHistory(eq(student.getId()), any(Pageable.class)))
+                .thenReturn(BookingHistoryDTO.builder().upcoming(emptyPage).history(emptyPage).build());
 
-        var entity = controller.getMyStudentHistory(student);
+        var entity = controller.getMyStudentHistory(student, pageable);
         assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
