@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
+import com.example.mathmatch.config.properties.MeetingProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -18,19 +18,22 @@ class LiveKitTokenServiceTest {
 
     private LiveKitTokenService liveKitTokenService;
 
-    // Chave secreta mockada com mais de 256 bits (exigência do HS256)
     private final String mockSecret = "my-super-secret-livekit-key-1234567890";
     private final String mockApiKey = "mock-api-key";
     private final String mockUrl = "wss://mock.livekit.cloud";
 
     @BeforeEach
     void setUp() {
-        liveKitTokenService = new LiveKitTokenService();
-        ReflectionTestUtils.setField(liveKitTokenService, "liveKitWsUrl", mockUrl);
-        ReflectionTestUtils.setField(liveKitTokenService, "apiKey", mockApiKey);
-        ReflectionTestUtils.setField(liveKitTokenService, "apiSecret", mockSecret);
-        
-        // Inicializa a chave HMAC (simula o @PostConstruct)
+        MeetingProperties props = new MeetingProperties();
+        props.setProviderUrl("https://mock.provider");
+        props.setRoomPrefix("test-");
+        MeetingProperties.LiveKit lk = new MeetingProperties.LiveKit();
+        lk.setUrl(mockUrl);
+        lk.setApiKey(mockApiKey);
+        lk.setApiSecret(mockSecret);
+        props.setLivekit(lk);
+
+        liveKitTokenService = new LiveKitTokenService(props);
         liveKitTokenService.init();
     }
 
