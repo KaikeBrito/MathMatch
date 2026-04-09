@@ -77,12 +77,13 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findAllByStatusAndCreatedAtBefore(BookingStatus status, LocalDateTime dateTime);
 
     /**
-     * Busca aulas FUTURAS do aluno (Ordenadas da mais próxima para a mais distante).
+     * Busca aulas FUTURAS do aluno (paginado). Sem JOIN FETCH: Hibernate não suporta FETCH + Page de forma segura;
+     * associações são carregadas lazy dentro da transação de leitura do serviço.
      */
     @Query(value = "SELECT b FROM Booking b " +
-           "JOIN FETCH b.tutor t " +
-           "JOIN FETCH t.user " +
-           "JOIN FETCH b.slot s " +
+           "JOIN b.tutor t " +
+           "JOIN t.user " +
+           "JOIN b.slot s " +
            "WHERE b.student.id = :studentId " +
            "AND s.startTime >= :now",
            countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime >= :now")
@@ -91,12 +92,12 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
                                           Pageable pageable);
     
     /**
-     * Próxima aula do aluno (apenas confirmadas/pagas).
+     * Próxima aula do aluno (apenas confirmadas/pagas). JOIN sem FETCH para compatibilidade com Pageable/limit.
      */
     @Query("SELECT b FROM Booking b " +
-           "JOIN FETCH b.tutor t " +
-           "JOIN FETCH t.user " +
-           "JOIN FETCH b.slot s " +
+           "JOIN b.tutor t " +
+           "JOIN t.user " +
+           "JOIN b.slot s " +
            "WHERE b.student.id = :studentId " +
            "AND b.status = com.example.mathmatch.modules.booking.model.BookingStatus.CONFIRMED " +
            "AND s.startTime >= :now " +
@@ -106,12 +107,12 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
                                                    org.springframework.data.domain.Pageable pageable);
 
     /**
-     * Busca aulas PASSADAS do aluno (Ordenadas da mais recente para a mais antiga).
+     * Busca aulas PASSADAS do aluno (paginado). Sem JOIN FETCH (ver findUpcomingByStudentId).
      */
     @Query(value = "SELECT b FROM Booking b " +
-           "JOIN FETCH b.tutor t " +
-           "JOIN FETCH t.user " +
-           "JOIN FETCH b.slot s " +
+           "JOIN b.tutor t " +
+           "JOIN t.user " +
+           "JOIN b.slot s " +
            "WHERE b.student.id = :studentId " +
            "AND s.startTime < :now",
            countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime < :now")
@@ -159,13 +160,13 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             """, nativeQuery = true)
     List<Booking> findUnprocessedCompletedBookings(@Param("now") LocalDateTime now, @Param("limit") int limit);
     /**
-     * Busca aulas FUTURAS do tutor.
+     * Busca aulas FUTURAS do tutor (paginado). Sem JOIN FETCH.
      */
     @Query(value = "SELECT b FROM Booking b " +
-           "JOIN FETCH b.student st " +
-           "JOIN FETCH b.slot s " +
-           "JOIN FETCH b.tutor t " +
-           "JOIN FETCH t.user tu " +
+           "JOIN b.student st " +
+           "JOIN b.slot s " +
+           "JOIN b.tutor t " +
+           "JOIN t.user tu " +
            "WHERE tu.id = :tutorUserId " +
            "AND s.startTime >= :now",
            countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu WHERE tu.id = :tutorUserId AND s.startTime >= :now")
@@ -174,13 +175,13 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
                                             Pageable pageable);
 
     /**
-     * Busca aulas PASSADAS do tutor.
+     * Busca aulas PASSADAS do tutor (paginado). Sem JOIN FETCH.
      */
     @Query(value = "SELECT b FROM Booking b " +
-           "JOIN FETCH b.student st " +
-           "JOIN FETCH b.slot s " +
-           "JOIN FETCH b.tutor t " +
-           "JOIN FETCH t.user tu " +
+           "JOIN b.student st " +
+           "JOIN b.slot s " +
+           "JOIN b.tutor t " +
+           "JOIN t.user tu " +
            "WHERE tu.id = :tutorUserId " +
            "AND s.startTime < :now",
            countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu WHERE tu.id = :tutorUserId AND s.startTime < :now")
