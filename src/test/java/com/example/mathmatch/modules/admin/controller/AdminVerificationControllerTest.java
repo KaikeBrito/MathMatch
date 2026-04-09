@@ -22,6 +22,7 @@ import com.example.mathmatch.modules.admin.dto.VerificationQueueResponse;
 import com.example.mathmatch.modules.admin.service.AdminVerificationService;
 import com.example.mathmatch.modules.auth.model.Role;
 import com.example.mathmatch.modules.auth.model.User;
+import com.example.mathmatch.shared.dto.PageResponse;
 
 class AdminVerificationControllerTest {
 
@@ -36,7 +37,7 @@ class AdminVerificationControllerTest {
         var response = controller.getPendingQueue(pageable);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).isSameAs(page);
+        assertThat(response.getBody()).isEqualTo(PageResponse.of(page));
     }
 
     @Test

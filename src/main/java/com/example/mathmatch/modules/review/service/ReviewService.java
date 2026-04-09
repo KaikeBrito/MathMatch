@@ -9,12 +9,12 @@ import com.example.mathmatch.modules.review.model.Review;
 import com.example.mathmatch.modules.review.repository.ReviewRepository;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
+import com.example.mathmatch.shared.dto.PageResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j; // Adicionado log
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -63,10 +63,10 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ReviewResponseDTO> getReviewsByTutor(UUID tutorId, Pageable pageable) {
+    public PageResponse<ReviewResponseDTO> getReviewsByTutor(UUID tutorId, Pageable pageable) {
         log.info("🔎 Buscando reviews no banco para Tutor {}", tutorId);
-        return reviewRepository.findAllByBooking_Tutor_UserId(tutorId, pageable)
-                .map(this::mapToResponse);
+        return PageResponse.of(reviewRepository.findAllByBooking_Tutor_UserId(tutorId, pageable)
+                .map(this::mapToResponse));
     }
 
     private void validateReviewRules(Booking booking, UUID studentId) {

@@ -4,6 +4,7 @@ import com.example.mathmatch.modules.booking.model.Booking;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -77,44 +78,31 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findAllByStatusAndCreatedAtBefore(BookingStatus status, LocalDateTime dateTime);
 
     /**
-     * Busca aulas FUTURAS do aluno (paginado). Sem JOIN FETCH: Hibernate não suporta FETCH + Page de forma segura;
-     * associações são carregadas lazy dentro da transação de leitura do serviço.
+     * Busca aulas FUTURAS do aluno (Ordenadas da mais próxima para a mais distante).
      */
-    @Query(value = "SELECT b FROM Booking b " +
-           "JOIN b.tutor t " +
-           "JOIN t.user " +
-           "JOIN b.slot s " +
-           "WHERE b.student.id = :studentId " +
-           "AND s.startTime >= :now",
+    @EntityGraph(attributePaths = {"student", "tutor", "tutor.user", "slot"})
+    @Query(value = "SELECT b FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime >= :now",
            countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime >= :now")
     Page<Booking> findUpcomingByStudentId(@Param("studentId") UUID studentId,
                                           @Param("now") LocalDateTime now,
                                           Pageable pageable);
     
     /**
-     * Próxima aula do aluno (apenas confirmadas/pagas). JOIN sem FETCH para compatibilidade com Pageable/limit.
+     * Próxima aula do aluno (apenas confirmadas/pagas).
      */
-    @Query("SELECT b FROM Booking b " +
-           "JOIN b.tutor t " +
-           "JOIN t.user " +
-           "JOIN b.slot s " +
-           "WHERE b.student.id = :studentId " +
-           "AND b.status = com.example.mathmatch.modules.booking.model.BookingStatus.CONFIRMED " +
-           "AND s.startTime >= :now " +
-           "ORDER BY s.startTime ASC")
+    @EntityGraph(attributePaths = {"student", "tutor", "tutor.user", "slot"})
+    @Query("SELECT b FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId "
+           + "AND b.status = com.example.mathmatch.modules.booking.model.BookingStatus.CONFIRMED "
+           + "AND s.startTime >= :now ORDER BY s.startTime ASC")
     List<Booking> findUpcomingConfirmedByStudentId(@Param("studentId") UUID studentId,
                                                    @Param("now") LocalDateTime now,
                                                    org.springframework.data.domain.Pageable pageable);
 
     /**
-     * Busca aulas PASSADAS do aluno (paginado). Sem JOIN FETCH (ver findUpcomingByStudentId).
+     * Busca aulas PASSADAS do aluno (Ordenadas da mais recente para a mais antiga).
      */
-    @Query(value = "SELECT b FROM Booking b " +
-           "JOIN b.tutor t " +
-           "JOIN t.user " +
-           "JOIN b.slot s " +
-           "WHERE b.student.id = :studentId " +
-           "AND s.startTime < :now",
+    @EntityGraph(attributePaths = {"student", "tutor", "tutor.user", "slot"})
+    @Query(value = "SELECT b FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime < :now",
            countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s WHERE b.student.id = :studentId AND s.startTime < :now")
     Page<Booking> findPastByStudentId(@Param("studentId") UUID studentId,
                                       @Param("now") LocalDateTime now,
@@ -160,31 +148,25 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             """, nativeQuery = true)
     List<Booking> findUnprocessedCompletedBookings(@Param("now") LocalDateTime now, @Param("limit") int limit);
     /**
-     * Busca aulas FUTURAS do tutor (paginado). Sem JOIN FETCH.
+     * Busca aulas FUTURAS do tutor.
      */
-    @Query(value = "SELECT b FROM Booking b " +
-           "JOIN b.student st " +
-           "JOIN b.slot s " +
-           "JOIN b.tutor t " +
-           "JOIN t.user tu " +
-           "WHERE tu.id = :tutorUserId " +
-           "AND s.startTime >= :now",
-           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu WHERE tu.id = :tutorUserId AND s.startTime >= :now")
+    @EntityGraph(attributePaths = {"student", "tutor", "tutor.user", "slot"})
+    @Query(value = "SELECT b FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu "
+           + "WHERE tu.id = :tutorUserId AND s.startTime >= :now",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu "
+                   + "WHERE tu.id = :tutorUserId AND s.startTime >= :now")
     Page<Booking> findUpcomingByTutorUserId(@Param("tutorUserId") UUID tutorUserId,
                                             @Param("now") LocalDateTime now,
                                             Pageable pageable);
 
     /**
-     * Busca aulas PASSADAS do tutor (paginado). Sem JOIN FETCH.
+     * Busca aulas PASSADAS do tutor.
      */
-    @Query(value = "SELECT b FROM Booking b " +
-           "JOIN b.student st " +
-           "JOIN b.slot s " +
-           "JOIN b.tutor t " +
-           "JOIN t.user tu " +
-           "WHERE tu.id = :tutorUserId " +
-           "AND s.startTime < :now",
-           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu WHERE tu.id = :tutorUserId AND s.startTime < :now")
+    @EntityGraph(attributePaths = {"student", "tutor", "tutor.user", "slot"})
+    @Query(value = "SELECT b FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu "
+           + "WHERE tu.id = :tutorUserId AND s.startTime < :now",
+           countQuery = "SELECT COUNT(b) FROM Booking b JOIN b.slot s JOIN b.tutor t JOIN t.user tu "
+                   + "WHERE tu.id = :tutorUserId AND s.startTime < :now")
     Page<Booking> findPastByTutorUserId(@Param("tutorUserId") UUID tutorUserId,
                                         @Param("now") LocalDateTime now,
                                         Pageable pageable);

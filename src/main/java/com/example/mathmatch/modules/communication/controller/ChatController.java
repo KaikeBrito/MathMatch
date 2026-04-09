@@ -5,12 +5,12 @@ import com.example.mathmatch.modules.auth.utils.AuthHelper;
 import com.example.mathmatch.modules.communication.dto.ChatMessageDTO;
 import com.example.mathmatch.modules.communication.model.ChatMessage;
 import com.example.mathmatch.modules.communication.service.ChatService;
+import com.example.mathmatch.shared.dto.PageResponse;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -95,19 +95,18 @@ public class ChatController {
      * URL: GET /api/v1/messages/{recipientId}?page=0&size=20
      */
     @GetMapping("/api/v1/messages/{recipientId}")
-    public ResponseEntity<Page<ChatMessage>> getChatHistory(
+    public ResponseEntity<PageResponse<ChatMessage>> getChatHistory(
             @PathVariable UUID recipientId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Authentication authentication
     ) {
         User currentUser = (User) authentication.getPrincipal();
-        
+
         Pageable pageable = PageRequest.of(page, size, Sort.by("sentAt").descending());
-        
-        return ResponseEntity.ok(
-            chatService.getChatHistory(currentUser.getId(), recipientId, pageable)
-        );
+
+        return ResponseEntity.ok(PageResponse.of(
+                chatService.getChatHistory(currentUser.getId(), recipientId, pageable)));
     }
 
     /**

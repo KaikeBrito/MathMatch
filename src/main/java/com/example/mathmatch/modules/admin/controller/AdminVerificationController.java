@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,6 +20,7 @@ import com.example.mathmatch.modules.admin.dto.ReviewHistoryResponse;
 import com.example.mathmatch.modules.admin.dto.VerificationDetailResponse;
 import com.example.mathmatch.modules.admin.dto.VerificationQueueResponse;
 import com.example.mathmatch.modules.admin.service.AdminVerificationService;
+import com.example.mathmatch.shared.dto.PageResponse;
 import com.example.mathmatch.modules.auth.model.User;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,10 +39,10 @@ public class AdminVerificationController {
 
     @GetMapping
     @Operation(summary = "Fila de verificações pendentes", description = "Lista paginada de tutores aguardando revisão.")
-    public ResponseEntity<Page<VerificationQueueResponse>> getPendingQueue(
+    public ResponseEntity<PageResponse<VerificationQueueResponse>> getPendingQueue(
             @ParameterObject Pageable pageable
     ) {
-        return ResponseEntity.ok(service.getPendingVerifications(pageable));
+        return ResponseEntity.ok(PageResponse.of(service.getPendingVerifications(pageable)));
     }
 
     @GetMapping("/{tutorId}")

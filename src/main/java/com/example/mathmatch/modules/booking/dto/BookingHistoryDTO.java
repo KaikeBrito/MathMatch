@@ -1,11 +1,8 @@
 package com.example.mathmatch.modules.booking.dto;
 
-import org.springframework.data.domain.Page;
+import com.example.mathmatch.shared.dto.PageResponse;
 
-import lombok.Builder;
-
-@Builder
 public record BookingHistoryDTO(
-    Page<BookingResponseDTO> upcoming,
-    Page<BookingResponseDTO> history   
+        PageResponse<BookingResponseDTO> upcoming,
+        PageResponse<BookingResponseDTO> history
 ) {}

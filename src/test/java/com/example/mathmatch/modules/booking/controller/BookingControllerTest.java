@@ -9,8 +9,8 @@ import com.example.mathmatch.modules.booking.dto.VideoRoomCredentialsDTO;
 import com.example.mathmatch.modules.booking.model.BookingStatus;
 import com.example.mathmatch.modules.booking.service.BookingService;
 import com.example.mathmatch.modules.booking.service.MeetingOrchestratorService;
+import com.example.mathmatch.shared.dto.PageResponse;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -75,9 +75,9 @@ class BookingControllerTest {
 
         User student = User.builder().id(UUID.randomUUID()).role(Role.STUDENT).email("s@test.com").password("x").name("S").active(true).build();
         Pageable pageable = PageRequest.of(0, 20);
-        Page<BookingResponseDTO> emptyPage = new PageImpl<>(List.of());
+        var emptySlice = PageResponse.of(new PageImpl<>(List.<BookingResponseDTO>of()));
         when(service.getStudentBookingHistory(eq(student.getId()), any(Pageable.class)))
-                .thenReturn(BookingHistoryDTO.builder().upcoming(emptyPage).history(emptyPage).build());
+                .thenReturn(new BookingHistoryDTO(emptySlice, emptySlice));
 
         var entity = controller.getMyStudentHistory(student, pageable);
         assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);

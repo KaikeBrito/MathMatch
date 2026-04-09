@@ -30,6 +30,7 @@ import com.example.mathmatch.modules.tutor.model.VerificationStatus;
 import com.example.mathmatch.modules.tutor.repository.AvailabilitySlotRepository;
 import com.example.mathmatch.modules.tutor.repository.SubjectRepository;
 import com.example.mathmatch.modules.tutor.repository.TutorProfileRepository;
+import com.example.mathmatch.shared.dto.PageResponse;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -111,11 +112,11 @@ public class TutorService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TutorResponse> searchTutors(String subject, Integer maxPrice, int page, int size) {
+    public PageResponse<TutorResponse> searchTutors(String subject, Integer maxPrice, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
-        
-        return tutorProfileRepository.searchTutors(subject, maxPrice, pageable)
+        Page<TutorResponse> mapped = tutorProfileRepository.searchTutors(subject, maxPrice, pageable)
                 .map(this::mapToResponse);
+        return PageResponse.of(mapped);
     }
 
     @Transactional(readOnly = true)
@@ -208,8 +209,11 @@ public class TutorService {
                            .map(Subject::getName)
                            .collect(Collectors.toList()) 
                     : null)                
-                .verified(profile.getVerificationStatus() == VerificationStatus.APPROVED)
-                .verificationStatus(profile.getVerificationStatus().name())
+                .verified(profile.getVerificationStatus() != null
+                        && profile.getVerificationStatus() == VerificationStatus.APPROVED)
+                .verificationStatus(profile.getVerificationStatus() != null
+                        ? profile.getVerificationStatus().name()
+                        : VerificationStatus.PENDING_DOCUMENTS.name())
                 .photoUrl(profile.getPhotoUrl()) 
                 .rating(profile.getAverageRating()) 
                 .reviews(profile.getReviewCount())
