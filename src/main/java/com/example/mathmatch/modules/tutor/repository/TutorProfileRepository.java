@@ -19,7 +19,12 @@ public interface TutorProfileRepository extends JpaRepository<TutorProfile, UUID
 
     Optional<TutorProfile> findByUserId(UUID userId);
   
-    @Query("SELECT t FROM TutorProfile t " +
+    @Query(value = "SELECT DISTINCT t FROM TutorProfile t " +
+            "JOIN t.subjects s " +
+            "WHERE t.verificationStatus = com.example.mathmatch.modules.tutor.model.VerificationStatus.APPROVED " +
+            "AND (:subject IS NULL OR LOWER(CAST(s.name AS string)) LIKE LOWER(CONCAT('%', CAST(:subject AS string), '%'))) " +
+            "AND (:maxPrice IS NULL OR t.hourlyRateCents <= :maxPrice)",
+            countQuery = "SELECT COUNT(DISTINCT t) FROM TutorProfile t " +
             "JOIN t.subjects s " +
             "WHERE t.verificationStatus = com.example.mathmatch.modules.tutor.model.VerificationStatus.APPROVED " +
             "AND (:subject IS NULL OR LOWER(CAST(s.name AS string)) LIKE LOWER(CONCAT('%', CAST(:subject AS string), '%'))) " +
