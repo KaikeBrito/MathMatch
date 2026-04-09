@@ -3,6 +3,7 @@ package com.example.mathmatch.modules.booking.service;
 import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.auth.repository.UserRepository;
 import com.example.mathmatch.modules.booking.dto.BookingHistoryDTO;
+import com.example.mathmatch.shared.dto.PageResponse;
 import com.example.mathmatch.modules.booking.dto.BookingResponseDTO;
 import com.example.mathmatch.modules.booking.dto.CreateBookingDTO;
 import com.example.mathmatch.modules.booking.model.Booking;
@@ -129,16 +130,12 @@ public class BookingService {
     public BookingHistoryDTO getStudentBookingHistory(UUID studentId, Pageable pageable) {
         LocalDateTime now = LocalDateTime.now();
 
-        Page<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByStudentId(studentId, now, pageable)
-                .map(this::mapToResponse);
+        PageResponse<BookingResponseDTO> upcoming = PageResponse.of(
+                bookingRepository.findUpcomingByStudentId(studentId, now, pageable).map(this::mapToResponse));
+        PageResponse<BookingResponseDTO> history = PageResponse.of(
+                bookingRepository.findPastByStudentId(studentId, now, pageable).map(this::mapToResponse));
 
-        Page<BookingResponseDTO> history = bookingRepository.findPastByStudentId(studentId, now, pageable)
-                .map(this::mapToResponse);
-
-        return BookingHistoryDTO.builder()
-                .upcoming(upcoming)
-                .history(history)
-                .build();
+        return new BookingHistoryDTO(upcoming, history);
     }
 
     /**
@@ -148,16 +145,12 @@ public class BookingService {
     public BookingHistoryDTO getTutorBookingHistory(UUID tutorUserId, Pageable pageable) {
         LocalDateTime now = LocalDateTime.now();
 
-        Page<BookingResponseDTO> upcoming = bookingRepository.findUpcomingByTutorUserId(tutorUserId, now, pageable)
-                .map(this::mapToResponse);
+        PageResponse<BookingResponseDTO> upcoming = PageResponse.of(
+                bookingRepository.findUpcomingByTutorUserId(tutorUserId, now, pageable).map(this::mapToResponse));
+        PageResponse<BookingResponseDTO> history = PageResponse.of(
+                bookingRepository.findPastByTutorUserId(tutorUserId, now, pageable).map(this::mapToResponse));
 
-        Page<BookingResponseDTO> history = bookingRepository.findPastByTutorUserId(tutorUserId, now, pageable)
-                .map(this::mapToResponse);
-
-        return BookingHistoryDTO.builder()
-                .upcoming(upcoming)
-                .history(history)
-                .build();
+        return new BookingHistoryDTO(upcoming, history);
     }
     
     private BookingResponseDTO mapToResponse(Booking booking) {

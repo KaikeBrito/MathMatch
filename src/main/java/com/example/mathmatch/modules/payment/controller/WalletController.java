@@ -5,6 +5,7 @@ import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.payment.dto.*;
 import com.example.mathmatch.modules.payment.model.WalletTransaction;
 import com.example.mathmatch.modules.payment.service.WalletService;
+import com.example.mathmatch.shared.dto.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -56,21 +57,19 @@ public class WalletController {
 
     @GetMapping("/history")
     @PreAuthorize("hasRole('TUTOR')")
-    public ResponseEntity<Page<WalletTransactionResponse>> getHistory(
+    public ResponseEntity<PageResponse<WalletTransactionResponse>> getHistory(
             @AuthenticationPrincipal User user,
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         Page<WalletTransaction> transactions = walletService.getHistory(user.getId(), pageable);
-        
-        Page<WalletTransactionResponse> response = transactions.map(t -> new WalletTransactionResponse(
+
+        return ResponseEntity.ok(PageResponse.of(transactions.map(t -> new WalletTransactionResponse(
                 t.getId(),
                 t.getType().name(),
                 t.getAmountCents(),
                 t.getBalanceAfterCents(),
                 t.getDescription(),
                 t.getCreatedAt()
-        ));
-
-        return ResponseEntity.ok(response);
+        ))));
     }
 }

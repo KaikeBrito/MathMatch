@@ -7,11 +7,11 @@ import com.example.mathmatch.modules.tutor.dto.AvailabilityResponse;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
 import com.example.mathmatch.modules.tutor.service.TutorService;
+import com.example.mathmatch.shared.dto.PageResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +33,7 @@ public class TutorController {
 
     @GetMapping
     @RateLimit(requests = 60, windowInSeconds = 60)
-    public ResponseEntity<Page<TutorResponse>> search(
+    public ResponseEntity<PageResponse<TutorResponse>> search(
             @RequestParam(required = false) String subject,
             @RequestParam(required = false) Integer maxPrice,
             @RequestParam(defaultValue = "0") int page,

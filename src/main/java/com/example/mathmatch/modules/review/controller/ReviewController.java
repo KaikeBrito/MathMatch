@@ -4,13 +4,13 @@ import com.example.mathmatch.modules.auth.model.User;
 import com.example.mathmatch.modules.review.dto.CreateReviewDTO;
 import com.example.mathmatch.modules.review.dto.ReviewResponseDTO;
 import com.example.mathmatch.modules.review.service.ReviewService;
+import com.example.mathmatch.shared.dto.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 import java.util.UUID;
 
 import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -40,7 +40,7 @@ public class ReviewController {
     }
     
     @GetMapping("/tutor/{tutorId}")
-    public ResponseEntity<Page<ReviewResponseDTO>> getTutorReviews(
+    public ResponseEntity<PageResponse<ReviewResponseDTO>> getTutorReviews(
             @PathVariable UUID tutorId,
             @ParameterObject @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {

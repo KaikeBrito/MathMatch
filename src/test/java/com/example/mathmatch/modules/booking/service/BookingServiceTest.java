@@ -217,8 +217,8 @@ class BookingServiceTest {
 
         BookingHistoryDTO dto = bookingService.getStudentBookingHistory(studentId, pageable);
 
-        assertEquals(1, dto.upcoming().getTotalElements());
-        assertEquals(0, dto.history().getTotalElements());
+        assertEquals(1, dto.upcoming().totalElements());
+        assertEquals(0, dto.history().totalElements());
     }
 
     @Test
@@ -252,7 +252,7 @@ class BookingServiceTest {
 
         BookingHistoryDTO dto = bookingService.getTutorBookingHistory(tutorUserId, pageable);
 
-        assertEquals(0, dto.upcoming().getTotalElements());
-        assertEquals(1, dto.history().getTotalElements());
+        assertEquals(0, dto.upcoming().totalElements());
+        assertEquals(1, dto.history().totalElements());
     }
 }

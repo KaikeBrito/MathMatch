@@ -34,6 +34,7 @@ import com.example.mathmatch.modules.tutor.dto.AvailabilityRequest;
 import com.example.mathmatch.modules.tutor.dto.AvailabilityResponse;
 import com.example.mathmatch.modules.tutor.dto.TutorProfileRequest;
 import com.example.mathmatch.modules.tutor.dto.TutorResponse;
+import com.example.mathmatch.shared.dto.PageResponse;
 import com.example.mathmatch.modules.tutor.model.AvailabilitySlot;
 import com.example.mathmatch.modules.tutor.model.Subject;
 import com.example.mathmatch.modules.tutor.model.TutorProfile;
@@ -133,10 +134,10 @@ class TutorServiceTest {
 
         when(tutorProfileRepository.searchTutors(subject, maxPrice, pageable)).thenReturn(page);
 
-        Page<TutorResponse> result = tutorService.searchTutors(subject, maxPrice, 0, 10);
+        PageResponse<TutorResponse> result = tutorService.searchTutors(subject, maxPrice, 0, 10);
 
-        assertEquals(1, result.getTotalElements());
-        assertEquals("Tutor Math", result.getContent().get(0).name());
+        assertEquals(1, result.totalElements());
+        assertEquals("Tutor Math", result.content().get(0).name());
     }
 
     @Test
