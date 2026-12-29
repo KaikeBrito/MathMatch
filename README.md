@@ -4,14 +4,7 @@
 
 **Plataforma de Ensino Descentralizada | Match entre Alunos e Tutores**
 
-[Quality Gate Status](https://sonarcloud.io/)
-[Coverage](https://jacoco.org/)
-[Java 17](https://www.java.com/)
-[Spring Boot](https://spring.io/)
-[PostgreSQL](https://www.postgresql.org/)
-[Redis](https://redis.io/)
-[WebSockets]()
-[Docker](https://www.docker.com/)
+![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=flat-square&logo=openjdk&logoColor=white) ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-6DB33F?style=flat-square&logo=springboot&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white) ![Licença MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-555555?style=flat-square&logo=opensourceinitiative&logoColor=white)
 
 
 
@@ -35,8 +28,8 @@ O projeto foi construído sob o padrão de **Monolito Modular**, garantindo a ve
 graph LR
     subgraph Clients ["Client Layer"]
         direction LR
-        MobileApp[Mobile App Flutter]
-        WebApp[Web App React/Next.js]
+        MobileApp[Mobile App (cliente, fora deste repositório)]
+        WebApp[Web App (cliente, fora deste repositório)]
     end
 
     subgraph Edge ["Edge Layer"]
@@ -420,12 +413,23 @@ Desenvolvido sob rigorosos critérios de *Continuous Security* e testes automati
 
 - **Testes unitários:** JUnit 5 e Mockito; uso de `ArgumentCaptor`, `@TempDir` e mocks de STOMP/JWT onde necessário.
 - **Testes de integração:** Testcontainers com **PostgreSQL** e **Redis** quando o contexto exige, aproximando o comportamento de produção.
-- **Conformidade SonarCloud (Quality Gate Passed):**
-  - **0 Vulnerabilidades** e **0 Code Smells** (metas de pipeline).
-  - Código novo com cobertura monitorada via **JaCoCo** e integração com Sonar.
-- **Tratamento global de exceções:** 14 handlers no `GlobalExceptionHandler` + respostas padronizadas em `JwtAuthenticationFilter` e `RateLimitInterceptor` (ver `[docs/shared-flow.md](docs/shared-flow.md)`).
+- **Análise estática no CI:** cobertura medida com **JaCoCo** e análise do SonarCloud quando o token do projeto está configurado.
+- **Tratamento global de exceções:** handlers centralizados no `GlobalExceptionHandler` + respostas padronizadas em `JwtAuthenticationFilter` e `RateLimitInterceptor` (ver `[docs/shared-flow.md](docs/shared-flow.md)`).
 - **Dependências de teste isoladas:** `spring-boot-starter-test` e `spring-security-test` com `<scope>test</scope>`, não incluídas no JAR de produção.
 
 ---
+
+## ▶️ Como rodar
+
+```bash
+cp .env.example .env   # preencha os valores
+docker compose up --build
+```
+
+A API sobe em `http://localhost:8089`.
+
+## Licença
+
+[MIT](LICENSE)
 
 *MathMatch Backend API — Desenvolvido com foco em escalabilidade, observabilidade e código limpo.*
